@@ -1,257 +1,264 @@
-import { PALETTE } from './config.js';
+import { CONFIG } from './config.js';
 
-export function drawFarmer(ctx, x, y, scale = 1, animPhase = 0, dialogue = '') {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
+export class Farmer {
+  constructor(x, y) {
+    this.x = x || 60;
+    this.y = y || CONFIG.canvas.groundY - 110;
+    this.vx = 0;
+    this.speed = 5.2;
+    this.width = 80;
+    this.height = 110;
+    this.distanceToTurkey = CONFIG.gameplay.initialFarmerDistance;
+    this.rageLevel = 1.0;
+    this.swingTimer = 0;
+    this.shoutTimer = 2.5;
+    this.currentShout = "Come back here Thanksgiving dinner!";
+    this.animFrame = 0;
+    this.isSwinging = false;
+    this.shouts = [
+      "Come back here Thanksgiving dinner!",
+      "Get in the roaster!",
+      "Where is my gravy?!",
+      "Stop flapping and start roasting!",
+      "You're supposed to be stuffed!",
+      "I've got the cranberry sauce ready!",
+      "That's farm-fresh prize poultry right there!"
+    ];
+  }
 
-  const stride = Math.sin(animPhase * 2.8);
-  const armSwing = Math.cos(animPhase * 2.8);
+  update(turkeyX, currentStage, sound, dt) {
+    this.animFrame += dt * 10;
+    this.speed = currentStage ? currentStage.farmerSpeed : 5.2;
 
-  // 1. Heavy stomping dust clouds under boots
-  ctx.save();
-  ctx.fillStyle = 'rgba(180, 150, 120, 0.5)';
-  const dustLeft = (animPhase * 3) % 25;
-  const dustRight = (animPhase * 3 + 12) % 25;
-  ctx.beginPath();
-  ctx.arc(-22 - dustLeft, 55, 8 + dustLeft * 0.4, 0, Math.PI * 2);
-  ctx.arc(22 + dustRight, 55, 7 + dustRight * 0.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+    // Slowly close in or pull back based on turkey speed and stage
+    this.distanceToTurkey = turkeyX - this.x;
 
-  // 2. Heavy work boots & legs with stride
-  ctx.save();
-  ctx.fillStyle = '#451a03';
-  ctx.beginPath();
-  ctx.roundRect(-24 + stride * 8, 32, 14, 25, 4);
-  ctx.fill();
-  ctx.fillStyle = '#291002';
-  ctx.beginPath();
-  ctx.roundRect(-26 + stride * 8, 50, 20, 10, 4);
-  ctx.fill();
+    // Chase movement
+    const desiredX = turkeyX - Math.max(50, this.distanceToTurkey);
+    this.x += (turkeyX - this.distanceToTurkey - this.x) * 0.05;
 
-  ctx.fillStyle = '#451a03';
-  ctx.beginPath();
-  ctx.roundRect(10 - stride * 8, 32, 14, 25, 4);
-  ctx.fill();
-  ctx.fillStyle = '#291002';
-  ctx.beginPath();
-  ctx.roundRect(8 - stride * 8, 50, 20, 10, 4);
-  ctx.fill();
-  ctx.restore();
+    // Dynamic shouting logic
+    this.shoutTimer -= dt;
+    if (this.shoutTimer <= 0) {
+      this.shoutTimer = 4.0 + Math.random() * 3.0;
+      const nextIdx = Math.floor(Math.random() * this.shouts.length);
+      this.currentShout = this.shouts[nextIdx];
+    }
 
-  // 3. Blue denim overalls & torso
-  ctx.fillStyle = '#1e3a8a';
-  ctx.beginPath();
-  ctx.roundRect(-26, -5, 52, 42, 6);
-  ctx.fill();
+    // Swing net/fork when within striking range
+    if (this.distanceToTurkey < 120) {
+      this.swingTimer += dt * 4;
+      this.isSwinging = true;
+      if (Math.sin(this.swingTimer) > 0.8 && sound && Math.random() < 0.05) {
+        sound.playClang();
+      }
+    } else {
+      this.isSwinging = false;
+      this.swingTimer = 0;
+    }
+  }
 
-  ctx.fillStyle = '#172554';
-  ctx.fillRect(-22, -25, 10, 24);
-  ctx.fillRect(12, -25, 10, 24);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(-23, -6, 12, 6);
-  ctx.fillRect(11, -6, 12, 6);
-
-  // 4. Red checkered flannel shirt sleeves & collar
-  ctx.fillStyle = PALETTE.FARMER_SHIRT;
-  ctx.beginPath();
-  ctx.arc(0, -22, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#7f1d1d';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-16, -24); ctx.lineTo(16, -24);
-  ctx.moveTo(-18, -18); ctx.lineTo(18, -18);
-  ctx.stroke();
-
-  // 5. White stained chef apron with grease/gravy stains
-  ctx.fillStyle = PALETTE.FARMER_APRON;
-  ctx.beginPath();
-  ctx.moveTo(-20, -10);
-  ctx.lineTo(20, -10);
-  ctx.lineTo(24, 30);
-  ctx.lineTo(-24, 30);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = 'rgba(120, 53, 15, 0.4)';
-  ctx.beginPath();
-  ctx.ellipse(-6, 8, 7, 5, 0.2, 0, Math.PI * 2);
-  ctx.ellipse(8, 16, 5, 8, -0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(185, 28, 28, 0.45)';
-  ctx.beginPath();
-  ctx.arc(2, 4, 4, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Rolling pin tucked into apron pocket / belt on left
-  ctx.save();
-  ctx.translate(-26, 4);
-  ctx.rotate(-0.35);
-  ctx.fillStyle = '#d97706';
-  ctx.fillRect(0, -6, 8, 28);
-  ctx.fillStyle = '#b45309';
-  ctx.fillRect(2, -12, 4, 6);
-  ctx.fillRect(2, 22, 4, 6);
-  ctx.restore();
-
-  // 6. Right Arm & GIANT GLEAMING STEEL CARVING KNIFE / CLEAVER
-  ctx.save();
-  ctx.translate(22, -18);
-  const knifeSwing = Math.sin(animPhase * 3) * 0.4;
-  ctx.rotate(0.3 + armSwing * 0.35 + knifeSwing);
-
-  ctx.fillStyle = PALETTE.FARMER_SHIRT;
-  ctx.fillRect(0, -6, 26, 12);
-  ctx.fillStyle = '#fca5a5';
-  ctx.beginPath();
-  ctx.arc(28, 0, 7, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#78350f';
-  ctx.fillRect(32, -4, 14, 8);
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(44, -5, 3, 10);
-
-  ctx.fillStyle = PALETTE.BLADE_STEEL;
-  ctx.beginPath();
-  ctx.moveTo(46, -14);
-  ctx.lineTo(82, -18);
-  ctx.lineTo(84, 18);
-  ctx.lineTo(46, 12);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(80, -18);
-  ctx.lineTo(84, 18);
-  ctx.lineTo(82, 18);
-  ctx.lineTo(78, -18);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(54, -8);
-  ctx.lineTo(74, 8);
-  ctx.stroke();
-
-  ctx.restore();
-
-  // 7. Angry Farmer Face
-  ctx.save();
-  ctx.translate(0, -38);
-
-  ctx.fillStyle = '#fca5a5';
-  ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 7, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#451a03';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.moveTo(-14, -8); ctx.lineTo(-2, -4);
-  ctx.moveTo(14, -8); ctx.lineTo(2, -4);
-  ctx.stroke();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(-7, -3, 4, 0, Math.PI * 2);
-  ctx.arc(7, -3, 4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.arc(-6, -3, 2, 0, Math.PI * 2);
-  ctx.arc(6, -3, 2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#78350f';
-  ctx.beginPath();
-  ctx.moveTo(0, 5);
-  ctx.quadraticCurveTo(-14, 4, -16, 13);
-  ctx.quadraticCurveTo(-7, 12, 0, 8);
-  ctx.quadraticCurveTo(7, 12, 16, 13);
-  ctx.quadraticCurveTo(14, 4, 0, 5);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#450a0a';
-  ctx.beginPath();
-  ctx.arc(0, 11, 4, 0, Math.PI);
-  ctx.fill();
-
-  // 8. Tall White Chef Toque Hat
-  ctx.fillStyle = PALETTE.FARMER_HAT;
-  ctx.beginPath();
-  ctx.rect(-16, -18, 32, 8);
-  ctx.fill();
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(-16, -18, 32, 8);
-
-  ctx.beginPath();
-  ctx.moveTo(-16, -18);
-  ctx.bezierCurveTo(-24, -42, -14, -54, -8, -48);
-  ctx.bezierCurveTo(-4, -58, 4, -58, 8, -48);
-  ctx.bezierCurveTo(14, -54, 24, -42, 16, -18);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.restore();
-
-  // 9. Comic Dialogue Speech Bubble
-  if (dialogue) {
+  draw(ctx) {
     ctx.save();
-    ctx.translate(65, -80);
-    const bubbleText = dialogue.toUpperCase();
-    ctx.font = 'bold 15px system-ui, sans-serif';
-    const textWidth = ctx.measureText(bubbleText).width;
-    const padding = 12;
-    const boxW = Math.max(textWidth + padding * 2, 140);
-    const boxH = 38;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    const fx = this.x;
+    const fy = this.y;
+    const stride = Math.sin(this.animFrame * 1.8);
+
+    // Dynamic cartoon speech bubble
+    if (this.currentShout && this.shoutTimer > 0.5) {
+      ctx.save();
+      ctx.font = 'bold 15px "Comic Sans MS", "Bangers", cursive, sans-serif';
+      const textWidth = ctx.measureText(this.currentShout).width;
+      const bubbleW = textWidth + 24;
+      const bubbleH = 34;
+      const bubbleX = fx + 40;
+      const bubbleY = fy - 50;
+
+      // Bubble background
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#222222';
+      ctx.lineWidth = 2.5;
+
+      ctx.beginPath();
+      ctx.roundRect(bubbleX, bubbleY, bubbleW, bubbleH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Bubble pointer tail
+      ctx.beginPath();
+      ctx.moveTo(bubbleX + 15, bubbleY + bubbleH);
+      ctx.lineTo(bubbleX + 5, bubbleY + bubbleH + 14);
+      ctx.lineTo(bubbleX + 28, bubbleY + bubbleH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Bubble text
+      ctx.fillStyle = '#b91c1c';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(this.currentShout, bubbleX + 12, bubbleY + bubbleH / 2);
+      ctx.restore();
+    }
+
+    // Legs animation (running with boots)
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1e3a8a'; // denim overalls
+
+    const legLeftAngle = stride * 0.45;
+    const legRightAngle = -stride * 0.45;
+
+    // Left leg
+    ctx.save();
+    ctx.translate(fx + 28, fy + 75);
+    ctx.rotate(legLeftAngle);
     ctx.beginPath();
-    ctx.roundRect(-boxW / 2 + 3, -boxH / 2 + 3, boxW, boxH, 8);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 26);
+    ctx.stroke();
+    // Boot
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-4, 23, 16, 9);
+    ctx.restore();
+
+    // Right leg
+    ctx.save();
+    ctx.translate(fx + 48, fy + 75);
+    ctx.rotate(legRightAngle);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 26);
+    ctx.stroke();
+    // Boot
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-4, 23, 16, 9);
+    ctx.restore();
+
+    // Plaid Red Shirt Torso
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(fx + 20, fy + 32, 40, 36);
+
+    // Plaid pattern stripes
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fx + 30, fy + 32); ctx.lineTo(fx + 30, fy + 68);
+    ctx.moveTo(fx + 40, fy + 32); ctx.lineTo(fx + 40, fy + 68);
+    ctx.moveTo(fx + 50, fy + 32); ctx.lineTo(fx + 50, fy + 68);
+    ctx.moveTo(fx + 20, fy + 44); ctx.lineTo(fx + 60, fy + 44);
+    ctx.moveTo(fx + 20, fy + 56); ctx.lineTo(fx + 60, fy + 56);
+    ctx.stroke();
+
+    // Denim Overalls Body
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillRect(fx + 22, fy + 46, 36, 32);
+    // Overalls straps
+    ctx.fillStyle = '#1e40af';
+    ctx.fillRect(fx + 24, fy + 32, 7, 24);
+    ctx.fillRect(fx + 49, fy + 32, 7, 24);
+    // Brass buttons
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(fx + 27.5, fy + 50, 3, 0, Math.PI * 2);
+    ctx.arc(fx + 52.5, fy + 50, 3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#dc2626';
+    // Farmer Head
+    ctx.fillStyle = '#fed7aa'; // skin tone
+    ctx.beginPath();
+    ctx.arc(fx + 40, fy + 22, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing red angry eyes
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(fx + 43, fy + 18, 3.5, 0, Math.PI * 2);
+    ctx.arc(fx + 51, fy + 18, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fee2e2';
+    ctx.beginPath();
+    ctx.arc(fx + 44, fy + 17.5, 1.2, 0, Math.PI * 2);
+    ctx.arc(fx + 52, fy + 17.5, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bushy Grey Eyebrows angled in fury
+    ctx.strokeStyle = '#4b5563';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, 8);
-    ctx.fill();
+    ctx.moveTo(fx + 38, fy + 13);
+    ctx.lineTo(fx + 46, fy + 16);
+    ctx.moveTo(fx + 55, fy + 13);
+    ctx.lineTo(fx + 48, fy + 16);
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
+    // Big Bushy Grey Mustache
+    ctx.fillStyle = '#e5e7eb';
     ctx.beginPath();
-    ctx.moveTo(-20, boxH / 2);
-    ctx.lineTo(-38, boxH / 2 + 16);
-    ctx.lineTo(-8, boxH / 2);
-    ctx.closePath();
+    ctx.moveTo(fx + 47, fy + 24);
+    ctx.bezierCurveTo(fx + 34, fy + 22, fx + 32, fy + 32, fx + 47, fy + 29);
+    ctx.bezierCurveTo(fx + 62, fy + 32, fx + 60, fy + 22, fx + 47, fy + 24);
     ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-20, boxH / 2);
-    ctx.lineTo(-38, boxH / 2 + 16);
-    ctx.lineTo(-8, boxH / 2);
+    ctx.strokeStyle = '#9ca3af';
+    ctx.lineWidth = 1;
     ctx.stroke();
 
+    // Wide Straw Hat
+    ctx.fillStyle = '#d97706';
+    ctx.beginPath();
+    ctx.ellipse(fx + 40, fy + 10, 32, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Hat Crown
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.roundRect(fx + 24, fy - 6, 32, 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.stroke();
+
+    // Hat Band
     ctx.fillStyle = '#b91c1c';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(bubbleText, 0, 0);
+    ctx.fillRect(fx + 24, fy + 6, 32, 4);
+
+    // Brandished Pitchfork / Big Carving Net
+    ctx.save();
+    ctx.translate(fx + 52, fy + 42);
+    const swingAngle = this.isSwinging ? Math.sin(this.swingTimer) * 0.7 - 0.2 : -0.15;
+    ctx.rotate(swingAngle);
+
+    // Wooden handle
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-10, 10);
+    ctx.lineTo(46, -30);
+    ctx.stroke();
+
+    // Metallic Pitchfork head / net ring
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(46, -30);
+    ctx.lineTo(62, -42);
+    ctx.lineTo(60, -22);
+    ctx.stroke();
+
+    // Tines / Net basket
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.45)';
+    ctx.beginPath();
+    ctx.arc(58, -32, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.restore();
 
     ctx.restore();
   }
-
-  ctx.restore();
 }

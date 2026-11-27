@@ -1,76 +1,108 @@
-export class InputController {
-  constructor() {
-    this.laneChange = 0;
+export class InputHandler {
+  constructor(canvas) {
+    this.keys = new Set();
     this.jumpPressed = false;
-    this.confirmPressed = false;
-    this.turboActive = false;
+    this.dashPressed = false;
+    this.restartPressed = false;
+    this.clicked = false;
+    this.pointer = { x: 0, y: 0, isDown: false };
+    this.canvas = canvas;
 
-    this.onKeyDown = this.handleKeyDown.bind(this);
-    this.onKeyUp = this.handleKeyUp.bind(this);
-    this.onClick = this.handleClick.bind(this);
-  }
+    window.addEventListener('keydown', (e) => {
+      this.keys.add(e.code);
+      if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+        this.jumpPressed = true;
+      }
+      if (['ShiftLeft', 'ShiftRight', 'KeyE', 'KeyD'].includes(e.code)) {
+        this.dashPressed = true;
+      }
+      if (e.code === 'KeyR') {
+        this.restartPressed = true;
+      }
+    });
 
-  attach() {
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('pointerdown', this.onClick);
-  }
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
 
-  detach() {
-    window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
-    window.removeEventListener('pointerdown', this.onClick);
-  }
+    const updatePointerPos = (clientX, clientY) => {
+      if (!this.canvas) return;
+      const rect = this.canvas.getBoundingClientRect();
+      const scaleX = this.canvas.width / rect.width;
+      const scaleY = this.canvas.height / rect.height;
+      this.pointer.x = (clientX - rect.left) * scaleX;
+      this.pointer.y = (clientY - rect.top) * scaleY;
+    };
 
-  handleKeyDown(e) {
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-      this.laneChange = -1;
-      e.preventDefault();
-    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-      this.laneChange = 1;
-      e.preventDefault();
-    } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+    window.addEventListener('mousedown', (e) => {
+      this.pointer.isDown = true;
+      this.clicked = true;
       this.jumpPressed = true;
-      this.confirmPressed = true;
-      e.preventDefault();
-    } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-      this.turboActive = true;
-      e.preventDefault();
-    } else if (e.code === 'Enter' || e.code === 'KeyR') {
-      this.confirmPressed = true;
-      e.preventDefault();
+      updatePointerPos(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('mouseup', () => {
+      this.pointer.isDown = false;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      updatePointerPos(e.clientX, e.clientY);
+    });
+
+    window.addEventListener('touchstart', (e) => {
+      this.pointer.isDown = true;
+      this.clicked = true;
+      this.jumpPressed = true;
+      if (e.touches.length > 0) {
+        updatePointerPos(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+
+    window.addEventListener('touchend', () => {
+      this.pointer.isDown = false;
+    });
+
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) {
+        updatePointerPos(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: false });
+  }
+
+  isDown(code) {
+    if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+      return this.keys.has('Space') || this.keys.has('ArrowUp') || this.keys.has('KeyW') || (this.pointer.isDown && this.pointer.y < 450);
     }
-  }
-
-  handleKeyUp(e) {
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-      this.turboActive = false;
+    if (code === 'ArrowRight' || code === 'KeyD') {
+      return this.keys.has('ArrowRight') || this.keys.has('KeyD') || (this.pointer.isDown && this.pointer.x > 640);
     }
-  }
-
-  handleClick() {
-    this.confirmPressed = true;
-  }
-
-  consumeLaneChange() {
-    const change = this.laneChange;
-    this.laneChange = 0;
-    return change;
+    if (code === 'ArrowLeft' || code === 'KeyA') {
+      return this.keys.has('ArrowLeft') || this.keys.has('KeyA') || (this.pointer.isDown && this.pointer.x <= 640 && this.pointer.y > 450);
+    }
+    return this.keys.has(code);
   }
 
   consumeJump() {
-    const jump = this.jumpPressed;
+    const val = this.jumpPressed;
     this.jumpPressed = false;
-    return jump;
+    return val;
   }
 
-  consumeConfirm() {
-    const confirm = this.confirmPressed;
-    this.confirmPressed = false;
-    return confirm;
+  consumeDash() {
+    const val = this.dashPressed;
+    this.dashPressed = false;
+    return val;
   }
 
-  isTurboActive() {
-    return this.turboActive;
+  consumeRestart() {
+    const val = this.restartPressed;
+    this.restartPressed = false;
+    return val;
+  }
+
+  consumeClick() {
+    const val = this.clicked;
+    this.clicked = false;
+    return val;
   }
 }

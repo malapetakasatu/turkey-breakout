@@ -1,227 +1,338 @@
-import { PALETTE } from './config.js';
+import { CONFIG } from './config.js';
 
-export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = false, isTurbo = false) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const bob = isJumping ? 0 : Math.sin(animPhase * 2) * 5;
-  const wingFlap = Math.sin(animPhase * 3) * 0.25;
-  const legCycle = Math.sin(animPhase * 2.5);
-
-  // 1. Dust puffs behind feet when running on ground
-  if (!isJumping) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(210, 180, 140, 0.4)';
-    const p1 = (animPhase * 3) % 20;
-    const p2 = (animPhase * 3 + 10) % 20;
-    ctx.beginPath();
-    ctx.arc(-35 - p1, 45, 6 + p1 * 0.4, 0, Math.PI * 2);
-    ctx.arc(-40 - p2, 42, 5 + p2 * 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+export class Turkey {
+  constructor(x, y) {
+    this.x = x || 420;
+    this.y = y || CONFIG.canvas.groundY - 60;
+    this.vx = 0;
+    this.vy = 0;
+    this.width = 64;
+    this.height = 60;
+    this.isGrounded = true;
+    this.isFlapping = false;
+    this.isDashing = false;
+    this.dashTimer = 0;
+    this.dashCooldown = 0;
+    this.lives = CONFIG.gameplay.lives;
+    this.stamina = 100;
+    this.feathers = 5;
+    this.animFrame = 0;
+    this.state = 'idle'; // 'idle', 'run', 'jump', 'flutter', 'hit', 'escaped'
+    this.invulnerableTimer = 0;
+    this.hitStunTimer = 0;
+    this.particles = [];
   }
 
-  // 2. Turbo fire trail & speed lines
-  if (isTurbo) {
+  update(input, sound, dt) {
+    if (this.invulnerableTimer > 0) {
+      this.invulnerableTimer -= dt;
+    }
+    if (this.hitStunTimer > 0) {
+      this.hitStunTimer -= dt;
+    }
+    if (this.dashCooldown > 0) {
+      this.dashCooldown -= dt;
+    }
+
+    // Stamina regen
+    if (!this.isDashing && this.stamina < 100) {
+      this.stamina = Math.min(100, this.stamina + dt * 25);
+    }
+
+    // Horizontal movement handling
+    let targetVx = 0;
+    if (input.isDown('ArrowRight') || input.isDown('KeyD')) {
+      targetVx += CONFIG.physics.turkeySpeed;
+    }
+    if (input.isDown('ArrowLeft') || input.isDown('KeyA')) {
+      targetVx -= CONFIG.physics.turkeySpeed;
+    }
+
+    // Dash handling
+    if (input.consumeDash() && this.dashCooldown <= 0 && this.stamina >= 30) {
+      this.isDashing = true;
+      this.dashTimer = 0.28;
+      this.dashCooldown = 1.0;
+      this.stamina = Math.max(0, this.stamina - 30);
+      if (sound) sound.playDash();
+
+      // Emit burst feather trail
+      for (let i = 0; i < 8; i++) {
+        this.particles.push({
+          x: this.x + Math.random() * 20,
+          y: this.y + 20 + Math.random() * 25,
+          vx: -4 - Math.random() * 4,
+          vy: (Math.random() - 0.5) * 3,
+          life: 0.5,
+          color: ['#d35400', '#f39c12', '#78350f', '#fff'][Math.floor(Math.random() * 4)],
+          size: 4 + Math.random() * 4
+        });
+      }
+    }
+
+    if (this.isDashing) {
+      this.dashTimer -= dt;
+      targetVx = CONFIG.physics.dashSpeed;
+      if (this.dashTimer <= 0) {
+        this.isDashing = false;
+      }
+    }
+
+    // Smooth horizontal speed blending
+    this.vx = targetVx;
+    this.x += this.vx;
+
+    // Ground check & vertical physics
+    const groundLevel = CONFIG.canvas.groundY - this.height;
+
+    // Jump trigger
+    if (input.consumeJump() && this.isGrounded) {
+      this.vy = CONFIG.physics.jumpForce;
+      this.isGrounded = false;
+      if (sound) sound.playJump();
+    }
+
+    // Wing flutter (holding Space / Up in midair) - tuned for aerodynamic lift
+    if (!this.isGrounded && input.isDown('Space') && this.vy > -2.2) {
+      this.isFlapping = true;
+      this.vy += CONFIG.physics.flutterForce * 1.05;
+      if (this.vy < -3.2) this.vy = -3.2; // refined upward drift ceiling
+      if (Math.random() < 0.2 && sound) {
+        sound.playFlap();
+      }
+      // Flutter feather particle
+      if (Math.random() < 0.3) {
+        this.particles.push({
+          x: this.x + 10,
+          y: this.y + 35,
+          vx: -2 - Math.random() * 2,
+          vy: 1 + Math.random() * 2,
+          life: 0.4,
+          color: '#e67e22',
+          size: 3
+        });
+      }
+    } else {
+      this.isFlapping = false;
+      this.vy += CONFIG.physics.gravity;
+    }
+
+    this.y += this.vy;
+
+    // Check landing
+    if (this.y >= groundLevel) {
+      this.y = groundLevel;
+      this.vy = 0;
+      this.isGrounded = true;
+      this.isFlapping = false;
+    }
+
+    // Boundary constraints
+    if (this.x < 140) this.x = 140;
+    if (this.x > CONFIG.canvas.width - 100) this.x = CONFIG.canvas.width - 100;
+
+    // Determine state
+    if (this.hitStunTimer > 0) {
+      this.state = 'hit';
+    } else if (!this.isGrounded) {
+      this.state = this.isFlapping ? 'flutter' : 'jump';
+    } else if (Math.abs(this.vx) > 0.5) {
+      this.state = 'run';
+    } else {
+      this.state = 'idle';
+    }
+
+    // Running animation counter
+    this.animFrame += dt * (this.isDashing ? 18 : 10);
+
+    // Update particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+      }
+    }
+  }
+
+  takeDamage(sound) {
+    if (this.invulnerableTimer > 0) return false;
+    this.lives -= 1;
+    this.invulnerableTimer = 1.6;
+    this.hitStunTimer = 0.4;
+    if (sound) sound.playGobble();
+    return true;
+  }
+
+  draw(ctx, farmerClose = false) {
     ctx.save();
-    for (let i = 0; i < 4; i++) {
-      const flameLen = 40 + Math.random() * 30;
-      const flameY = -10 + i * 12 + Math.sin(animPhase * 5 + i) * 6;
-      const grad = ctx.createLinearGradient(-30, flameY, -30 - flameLen, flameY);
-      grad.addColorStop(0, '#fef08a');
-      grad.addColorStop(0.4, PALETTE.OVEN_FIRE);
-      grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+
+    // Render feather trail particles
+    for (const p of this.particles) {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life * 2);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+
+    // Flashing when invulnerable
+    if (this.invulnerableTimer > 0 && Math.floor(Date.now() / 80) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    const cx = this.x + this.width / 2;
+    const cy = this.y + this.height / 2;
+
+    // Running bobbing
+    const runBob = (this.state === 'run' || this.state === 'idle') ? Math.sin(this.animFrame * 2) * 3 : 0;
+    const drawY = this.y + runBob;
+
+    // Draw Tail Feathers Fan (rust, bronze, gold)
+    const featherSpread = this.state === 'flutter' ? 1.4 : (this.state === 'run' ? 1.0 : 0.8);
+    const featherAngles = [-0.65, -0.4, -0.15, 0.1, 0.35, 0.6];
+    const featherColors = ['#7c2d12', '#b45309', '#d97706', '#9a3412', '#b45309', '#78350f'];
+
+    featherAngles.forEach((angle, idx) => {
+      ctx.save();
+      ctx.translate(this.x + 16, drawY + 28);
+      ctx.rotate(angle * featherSpread + Math.sin(this.animFrame) * 0.08);
+      
+      const grad = ctx.createLinearGradient(0, 0, -38, 0);
+      grad.addColorStop(0, '#f59e0b');
+      grad.addColorStop(0.5, featherColors[idx % featherColors.length]);
+      grad.addColorStop(1, '#451a03');
 
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(-25, flameY - 7);
-      ctx.lineTo(-30 - flameLen, flameY);
-      ctx.lineTo(-25, flameY + 7);
-      ctx.closePath();
+      ctx.ellipse(-20, 0, 22, 7, 0, 0, Math.PI * 2);
       ctx.fill();
-    }
-    // Speed streaks
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.7)';
-    ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Draw Feet (running stride)
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    const legPhase = Math.sin(this.animFrame * 2);
+    const legLeftY = this.isGrounded ? Math.max(0, legPhase * 8) : 5;
+    const legRightY = this.isGrounded ? Math.max(0, -legPhase * 8) : 2;
+
+    // Back leg
     ctx.beginPath();
-    ctx.moveTo(-50, -20); ctx.lineTo(-90, -20);
-    ctx.moveTo(-45, 10); ctx.lineTo(-80, 10);
-    ctx.moveTo(-60, 30); ctx.lineTo(-100, 30);
+    ctx.moveTo(cx - 5, drawY + 44);
+    ctx.lineTo(cx - 10 + legLeftY, drawY + 58 - legLeftY * 0.4);
+    ctx.lineTo(cx - 2 + legLeftY, drawY + 59);
+    ctx.stroke();
+
+    // Turkey Body (plump brown/amber)
+    const bodyGrad = ctx.createRadialGradient(cx + 4, drawY + 30, 8, cx, drawY + 32, 28);
+    bodyGrad.addColorStop(0, '#d97706');
+    bodyGrad.addColorStop(0.6, '#92400e');
+    bodyGrad.addColorStop(1, '#451a03');
+
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(cx, drawY + 32, 26, 20, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Wing
+    ctx.save();
+    ctx.translate(cx - 2, drawY + 30);
+    const wingAngle = this.isFlapping ? Math.sin(this.animFrame * 6) * 0.6 : (this.state === 'run' ? Math.sin(this.animFrame * 2) * 0.2 : 0);
+    ctx.rotate(wingAngle);
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.ellipse(-2, 2, 16, 10, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
-  }
 
-  // 3. Legs and feet
-  ctx.save();
-  ctx.strokeStyle = '#d97706';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-
-  const leftLegAngle = isJumping ? 0.3 : legCycle * 0.4;
-  ctx.save();
-  ctx.translate(-10, 25 + bob);
-  ctx.rotate(leftLegAngle);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-5, 18);
-  ctx.lineTo(8, 22);
-  ctx.stroke();
-  ctx.restore();
-
-  const rightLegAngle = isJumping ? -0.2 : -legCycle * 0.4;
-  ctx.save();
-  ctx.translate(10, 25 + bob);
-  ctx.rotate(rightLegAngle);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(2, 18);
-  ctx.lineTo(15, 22);
-  ctx.stroke();
-  ctx.restore();
-  ctx.restore();
-
-  // 4. 7 Fanned Tail Feathers with golden tips
-  ctx.save();
-  ctx.translate(-22, -2 + bob);
-  const featherCount = 7;
-  const startAngle = -Math.PI * 0.75;
-  const endAngle = -Math.PI * 0.15;
-  const angleStep = (endAngle - startAngle) / (featherCount - 1);
-
-  for (let i = 0; i < featherCount; i++) {
-    const angle = startAngle + i * angleStep + Math.sin(animPhase + i) * 0.05;
-    ctx.save();
-    ctx.rotate(angle);
-
-    ctx.fillStyle = PALETTE.TURKEY_TAIL;
+    // Front leg
     ctx.beginPath();
-    ctx.ellipse(32, 0, 30, 8, 0, 0, Math.PI * 2);
+    ctx.moveTo(cx + 8, drawY + 44);
+    ctx.lineTo(cx + 4 + legRightY, drawY + 58 - legRightY * 0.4);
+    ctx.lineTo(cx + 12 + legRightY, drawY + 59);
+    ctx.stroke();
+
+    // Neck & Head
+    ctx.fillStyle = '#991b1b'; // rich turkey wattle red
+    ctx.beginPath();
+    ctx.ellipse(cx + 22, drawY + 18, 10, 16, 0.3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = PALETTE.TURKEY_BODY;
+    // Red fleshy snood / wattle dangling down
+    ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.ellipse(44, 0, 8, 7, 0, 0, Math.PI * 2);
+    ctx.moveTo(cx + 28, drawY + 16);
+    ctx.quadraticCurveTo(cx + 34, drawY + 28 + Math.sin(this.animFrame * 2) * 2, cx + 29, drawY + 34);
+    ctx.quadraticCurveTo(cx + 24, drawY + 28, cx + 26, drawY + 18);
     ctx.fill();
 
-    ctx.fillStyle = PALETTE.TURKEY_TIP;
+    // Head
+    ctx.fillStyle = '#b91c1c';
     ctx.beginPath();
-    ctx.ellipse(56, 0, 6, 6, 0, 0, Math.PI * 2);
+    ctx.arc(cx + 24, drawY + 14, 11, 0, Math.PI * 2);
     ctx.fill();
+
+    // Beak (yellow conical)
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx + 32, drawY + 11);
+    ctx.lineTo(cx + 44, drawY + 15);
+    ctx.lineTo(cx + 31, drawY + 19);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Expressive Cartoon Eye
+    const eyeRadius = farmerClose ? 6.5 : 5;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx + 25, drawY + 12, eyeRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pupil (wide frightened when farmer is close)
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    const pupilSize = farmerClose ? 2.0 : 3.0;
+    const pupilOffsetX = farmerClose ? -1.0 : 1.5;
+    ctx.arc(cx + 25 + pupilOffsetX, drawY + 12, pupilSize, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eye catchlight
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx + 24 + pupilOffsetX, drawY + 10.5, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stamina bar above head when dashing or stamina < 100
+    if (this.stamina < 100 || this.isDashing) {
+      const barW = 44;
+      const barH = 5;
+      const barX = cx - barW / 2;
+      const barY = drawY - 14;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+
+      ctx.fillStyle = this.stamina > 30 ? '#10b981' : '#ef4444';
+      ctx.fillRect(barX, barY, (this.stamina / 100) * barW, barH);
+    }
 
     ctx.restore();
   }
-  ctx.restore();
-
-  // 5. Plump Turkey Body
-  ctx.save();
-  ctx.translate(0, bob);
-
-  const bodyGrad = ctx.createRadialGradient(-5, 0, 10, 0, 0, 36);
-  bodyGrad.addColorStop(0, '#92400e');
-  bodyGrad.addColorStop(0.7, PALETTE.TURKEY_BODY);
-  bodyGrad.addColorStop(1, '#451a03');
-
-  ctx.fillStyle = bodyGrad;
-  ctx.beginPath();
-  ctx.ellipse(0, 5, 34, 28, 0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#b45309';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(8, 0, 12, 0.2, Math.PI * 0.6);
-  ctx.arc(14, 8, 10, 0.2, Math.PI * 0.6);
-  ctx.arc(0, 12, 11, 0.2, Math.PI * 0.6);
-  ctx.stroke();
-
-  // 6. Wing with flapping animation
-  ctx.save();
-  ctx.translate(-5, 2);
-  ctx.rotate(wingFlap + (isTurbo ? 0.3 : 0));
-  ctx.fillStyle = '#9a3412';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 22, 14, 0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.TURKEY_TIP;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(-4, 0, 14, -0.4, 0.5);
-  ctx.stroke();
-  ctx.restore();
-
-  // 7. Blue Head and S-curved Neck
-  ctx.fillStyle = PALETTE.TURKEY_HEAD;
-  ctx.beginPath();
-  ctx.moveTo(18, 5);
-  ctx.quadraticCurveTo(28, -12, 24, -30);
-  ctx.quadraticCurveTo(28, -42, 38, -42);
-  ctx.quadraticCurveTo(46, -34, 40, -22);
-  ctx.quadraticCurveTo(34, -8, 26, 12);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(36, -35, 12, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 8. Red Snood & Wattle
-  const snoodSwing = Math.sin(animPhase * 3.5) * 4;
-  ctx.fillStyle = PALETTE.TURKEY_SNOOD;
-  ctx.beginPath();
-  ctx.moveTo(42, -34);
-  ctx.quadraticCurveTo(46 + snoodSwing, -26, 43 + snoodSwing, -16);
-  ctx.quadraticCurveTo(40, -10, 36, -16);
-  ctx.quadraticCurveTo(38, -26, 38, -32);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(41, -37, 4.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fca5a5';
-  ctx.beginPath();
-  ctx.arc(40, -38.5, 1.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 9. Yellow Beak
-  ctx.fillStyle = '#f59e0b';
-  ctx.beginPath();
-  ctx.moveTo(44, -38);
-  ctx.lineTo(56, -34);
-  ctx.lineTo(44, -30);
-  ctx.closePath();
-  ctx.fill();
-
-  // 10. Panicked cartoon eyes looking BACK towards Bob
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.ellipse(33, -38, 5.5, 6.5, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.arc(30.5, -38, 2.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(29.5, -39.5, 1.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (isTurbo) {
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.moveTo(25, -45);
-    ctx.quadraticCurveTo(29, -48, 28, -52);
-    ctx.quadraticCurveTo(24, -50, 25, -45);
-    ctx.fill();
-  }
-
-  ctx.restore();
-  ctx.restore();
 }

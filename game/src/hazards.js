@@ -1,457 +1,436 @@
-import { CANVAS_WIDTH, CANVAS_HEIGHT, HORIZON_Y, TRACK_BOTTOM_Y, LANES, PALETTE } from './config.js';
+import { CONFIG } from './config.js';
 
-export function drawOven(ctx, x, y, scale = 1, animPhase = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const w = 110;
-  const h = 120;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, w * 0.6, 14, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = PALETTE.OVEN_BRICK;
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h, w, h, 8);
-  ctx.fill();
-
-  ctx.strokeStyle = '#7f1d1d';
-  ctx.lineWidth = 2;
-  for (let row = -h + 16; row < 0; row += 16) {
-    ctx.beginPath();
-    ctx.moveTo(-w / 2 + 4, row);
-    ctx.lineTo(w / 2 - 4, row);
-    ctx.stroke();
+export class HazardManager {
+  constructor() {
+    this.hazards = [];
+    this.pickups = [];
+    this.particles = [];
+    this.spawnTimer = 1.2;
+    this.dodges = 0;
   }
 
-  ctx.fillStyle = '#1e293b';
-  ctx.beginPath();
-  ctx.arc(0, -h * 0.45, w * 0.35, Math.PI, 0);
-  ctx.rect(-w * 0.35, -h * 0.45, w * 0.7, h * 0.42);
-  ctx.fill();
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.clip();
-
-  const coalGrad = ctx.createLinearGradient(0, -h * 0.5, 0, 0);
-  coalGrad.addColorStop(0, '#7c2d12');
-  coalGrad.addColorStop(0.5, PALETTE.OVEN_FIRE);
-  coalGrad.addColorStop(1, '#fef08a');
-  ctx.fillStyle = coalGrad;
-  ctx.fillRect(-w * 0.35, -h * 0.8, w * 0.7, h * 0.8);
-
-  ctx.fillStyle = '#fef08a';
-  for (let f = 0; f < 5; f++) {
-    const flameH = 20 + Math.sin(animPhase * 6 + f * 1.5) * 12;
-    const fx = -w * 0.25 + f * (w * 0.12);
-    ctx.beginPath();
-    ctx.moveTo(fx - 6, -6);
-    ctx.quadraticCurveTo(fx, -10 - flameH, fx + 6, -6);
-    ctx.fill();
+  reset() {
+    this.hazards = [];
+    this.pickups = [];
+    this.particles = [];
+    this.spawnTimer = 1.2;
+    this.dodges = 0;
   }
 
-  ctx.fillStyle = '#fed7aa';
-  for (let s = 0; s < 4; s++) {
-    const sparkY = -15 - ((animPhase * 25 + s * 18) % 35);
-    const sparkX = Math.sin(animPhase * 4 + s) * 16;
-    ctx.fillRect(sparkX, sparkY, 2.5, 2.5);
-  }
-  ctx.restore();
+  spawn(distance, stage) {
+    const stageIdx = CONFIG.stages.findIndex(s => s.name === stage.name);
+    const spawnX = CONFIG.canvas.width + 80;
+    const groundY = CONFIG.canvas.groundY;
 
-  ctx.save();
-  ctx.translate(w * 0.35, -h + 16);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.beginPath();
-  ctx.arc(0, 0, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#b45309';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+    // Pick hazard types based on stage
+    const types = ['oven', 'knife', 'pot'];
+    if (stageIdx === 1) types.push('oven', 'knife');
+    if (stageIdx === 2) types.push('pot', 'knife');
 
-  ctx.strokeStyle = '#dc2626';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(8, -5);
-  ctx.stroke();
+    const chosenType = types[Math.floor(Math.random() * types.length)];
 
-  ctx.fillStyle = '#b91c1c';
-  ctx.font = 'bold 8px system-ui';
-  ctx.textAlign = 'center';
-  ctx.fillText('450°F', 0, 7);
-  ctx.restore();
+    if (chosenType === 'oven') {
+      this.hazards.push({
+        type: 'oven',
+        x: spawnX,
+        y: groundY - 75,
+        width: 65,
+        height: 75,
+        flameTimer: 0,
+        passed: false
+      });
+    } else if (chosenType === 'knife') {
+      this.hazards.push({
+        type: 'knife',
+        x: spawnX,
+        y: groundY - 210,
+        startY: groundY - 210,
+        width: 32,
+        height: 120,
+        dropPhase: 0,
+        warningAlpha: 1.0,
+        passed: false
+      });
+    } else if (chosenType === 'pot') {
+      this.hazards.push({
+        type: 'pot',
+        x: spawnX,
+        y: groundY - 45,
+        width: 50,
+        height: 45,
+        spillTimer: 0,
+        passed: false
+      });
+    }
 
-  ctx.fillStyle = '#fbbf24';
-  ctx.fillRect(-22, -h + 8, 44, 12);
-  ctx.fillStyle = '#78350f';
-  ctx.font = 'bold 9px system-ui';
-  ctx.textAlign = 'center';
-  ctx.fillText('ROASTER', 0, -h + 17);
-
-  ctx.restore();
-}
-
-export function drawCarvingBlock(ctx, x, y, scale = 1, animPhase = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const w = 90;
-  const h = 60;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.beginPath();
-  ctx.ellipse(0, 4, w * 0.55, 12, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#78350f';
-  ctx.beginPath();
-  ctx.roundRect(-w / 2, -h, w, h, 6);
-  ctx.fill();
-  ctx.strokeStyle = '#451a03';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  ctx.fillStyle = '#92400e';
-  ctx.beginPath();
-  ctx.roundRect(-w / 2 + 4, -h + 3, w - 8, 16, 3);
-  ctx.fill();
-
-  ctx.strokeStyle = '#451a03';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(-20, -h + 6); ctx.lineTo(-10, -h + 14);
-  ctx.moveTo(5, -h + 5); ctx.lineTo(18, -h + 15);
-  ctx.stroke();
-
-  ctx.fillStyle = '#991b1b';
-  ctx.beginPath();
-  ctx.arc(-8, -h + 10, 8, 0, Math.PI * 2);
-  ctx.arc(4, -h + 8, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-10, -h + 14);
-  ctx.lineTo(-8, -h + 30);
-  ctx.lineTo(-6, -h + 14);
-  ctx.fill();
-
-  ctx.save();
-  ctx.translate(14, -h + 4);
-  ctx.rotate(0.12);
-  ctx.fillStyle = PALETTE.BLADE_STEEL;
-  ctx.fillRect(-3, -26, 22, 26);
-  ctx.fillStyle = '#451a03';
-  ctx.fillRect(-2, -38, 8, 12);
-  ctx.restore();
-
-  ctx.restore();
-}
-
-export function drawPumpkin(ctx, x, y, scale = 1, animPhase = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const r = 28;
-
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, r * 1.2, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#c2410c';
-  ctx.beginPath();
-  ctx.ellipse(-14, -r, 12, r, -0.2, 0, Math.PI * 2);
-  ctx.ellipse(14, -r, 12, r, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#ea580c';
-  ctx.beginPath();
-  ctx.ellipse(-8, -r, 13, r * 1.05, -0.1, 0, Math.PI * 2);
-  ctx.ellipse(8, -r, 13, r * 1.05, 0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#f97316';
-  ctx.beginPath();
-  ctx.ellipse(0, -r, 14, r * 1.08, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#fdba74';
-  ctx.beginPath();
-  ctx.ellipse(-4, -r * 1.3, 5, 8, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#15803d';
-  ctx.lineWidth = 4;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 2);
-  ctx.quadraticCurveTo(4, -r * 2 - 12, 12, -r * 2 - 14);
-  ctx.quadraticCurveTo(18, -r * 2 - 10, 14, -r * 2 - 6);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-export function drawCorn(ctx, x, y, scale = 1, animPhase = 0) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  const bob = Math.sin(animPhase * 3.5) * 6;
-  ctx.translate(0, bob);
-
-  const glow = ctx.createRadialGradient(0, -18, 5, 0, -18, 38);
-  glow.addColorStop(0, 'rgba(251, 191, 36, 0.6)');
-  glow.addColorStop(0.5, 'rgba(245, 158, 11, 0.25)');
-  glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(0, -18, 38, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#16a34a';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-16, -10, -12, -26);
-  ctx.quadraticCurveTo(-6, -16, 0, 0);
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(16, -10, 12, -26);
-  ctx.quadraticCurveTo(6, -16, 0, 0);
-  ctx.fill();
-
-  ctx.fillStyle = PALETTE.CORN_GOLD;
-  ctx.beginPath();
-  ctx.ellipse(0, -20, 11, 22, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#fef08a';
-  for (let row = -36; row < -4; row += 6) {
-    for (let col = -6; col <= 6; col += 6) {
-      ctx.beginPath();
-      ctx.arc(col, row, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+    // Chance to spawn golden corn pickup or feather shield
+    if (Math.random() < 0.65) {
+      const isShield = Math.random() < 0.15;
+      const pickupY = groundY - 70 - Math.random() * 80;
+      this.pickups.push({
+        type: isShield ? 'shield' : 'corn',
+        x: spawnX + 80 + Math.random() * 60,
+        y: pickupY,
+        width: 26,
+        height: 26,
+        baseY: pickupY,
+        bobTimer: Math.random() * Math.PI * 2
+      });
     }
   }
 
-  ctx.fillStyle = '#ffffff';
-  for (let s = 0; s < 3; s++) {
-    const spPhase = animPhase * 3 + s * 2;
-    const sx = Math.sin(spPhase) * 22;
-    const sy = -20 + Math.cos(spPhase) * 18;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
-    ctx.fill();
+  update(worldSpeed, dt, sound, distance, currentStage) {
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0) {
+      this.spawnTimer = 1.6 + Math.random() * 1.4;
+      this.spawn(distance, currentStage);
+    }
+
+    // Update hazards
+    for (let i = this.hazards.length - 1; i >= 0; i--) {
+      const h = this.hazards[i];
+      h.x -= worldSpeed * dt * 60;
+
+      if (h.type === 'oven') {
+        h.flameTimer += dt * 8;
+        if (Math.random() < 0.3) {
+          this.particles.push({
+            x: h.x + 15 + Math.random() * 35,
+            y: h.y + 45 - Math.random() * 20,
+            vx: (Math.random() - 0.5) * 2,
+            vy: -1.5 - Math.random() * 2,
+            life: 0.45,
+            color: ['#ef4444', '#f97316', '#fbbf24'][Math.floor(Math.random() * 3)],
+            size: 3 + Math.random() * 4
+          });
+        }
+      } else if (h.type === 'knife') {
+        h.dropPhase += dt * 3.5;
+        // Chop motion down and up
+        const dropOffset = Math.max(0, Math.sin(h.dropPhase) * 110);
+        h.y = h.startY + dropOffset;
+      } else if (h.type === 'pot') {
+        h.spillTimer += dt * 4;
+        if (Math.random() < 0.25) {
+          this.particles.push({
+            x: h.x + 20 + Math.random() * 20,
+            y: h.y + 4,
+            vx: (Math.random() - 0.5) * 1.5,
+            vy: -2 - Math.random() * 1.5,
+            life: 0.4,
+            color: 'rgba(255, 255, 255, 0.7)',
+            size: 4
+          });
+        }
+      }
+
+      // Despawn
+      if (h.x + h.width < -100) {
+        this.hazards.splice(i, 1);
+      }
+    }
+
+    // Update pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.x -= worldSpeed * dt * 60;
+      p.bobTimer += dt * 4;
+      p.y = p.baseY + Math.sin(p.bobTimer) * 8;
+
+      if (p.x + p.width < -100) {
+        this.pickups.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const part = this.particles[i];
+      part.x += part.vx;
+      part.y += part.vy;
+      part.life -= dt;
+      if (part.life <= 0) {
+        this.particles.splice(i, 1);
+      }
+    }
   }
 
-  ctx.restore();
-}
+  checkCollisions(turkey, sound) {
+    let scoreGained = 0;
+    const turkeyBox = {
+      x: turkey.x + 12,
+      y: turkey.y + 10,
+      width: turkey.width - 24,
+      height: turkey.height - 15
+    };
 
-export function drawSanctuaryGate(ctx, x, y, scale = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
+    // Check hazards
+    for (const h of this.hazards) {
+      // Check if dodged
+      if (!h.passed && h.x + h.width < turkey.x) {
+        h.passed = true;
+        this.dodges += 1;
+      }
 
-  const span = 460;
-  const height = 240;
+      let hit = false;
+      if (h.type === 'oven') {
+        const ovenBox = { x: h.x + 8, y: h.y + 12, width: h.width - 16, height: h.height - 12 };
+        if (this.rectsIntersect(turkeyBox, ovenBox)) hit = true;
+      } else if (h.type === 'knife') {
+        const knifeBox = { x: h.x + 8, y: h.y + 40, width: h.width - 16, height: h.height - 45 };
+        if (this.rectsIntersect(turkeyBox, knifeBox)) hit = true;
+      } else if (h.type === 'pot') {
+        const potBox = { x: h.x + 6, y: h.y + 8, width: h.width - 12, height: h.height - 8 };
+        if (this.rectsIntersect(turkeyBox, potBox)) hit = true;
+      }
 
-  ctx.save();
-  for (let i = -3; i <= 3; i++) {
-    const rayAngle = (i * Math.PI) / 16;
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.15)';
-    ctx.beginPath();
-    ctx.moveTo(0, -height - 40);
-    ctx.lineTo(Math.sin(rayAngle - 0.08) * 600, 200);
-    ctx.lineTo(Math.sin(rayAngle + 0.08) * 600, 200);
-    ctx.closePath();
-    ctx.fill();
+      if (hit) {
+        if (turkey.takeDamage(sound)) {
+          if (h.type === 'oven' && sound) sound.playSizzle();
+          if (h.type === 'knife' && sound) sound.playClang();
+        }
+      }
+    }
+
+    // Check pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      if (this.rectsIntersect(turkeyBox, p)) {
+        if (p.type === 'corn') {
+          scoreGained += 100;
+          turkey.stamina = Math.min(100, turkey.stamina + 35);
+          if (sound) sound.playCornPickup();
+        } else if (p.type === 'shield') {
+          scoreGained += 250;
+          turkey.invulnerableTimer = 5.0;
+          if (sound) sound.playVictory();
+        }
+
+        // Burst sparkles
+        for (let s = 0; s < 12; s++) {
+          this.particles.push({
+            x: p.x + 12,
+            y: p.y + 12,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            life: 0.45,
+            color: p.type === 'shield' ? '#38bdf8' : '#fbbf24',
+            size: 3.5 + Math.random() * 3
+          });
+        }
+        this.pickups.splice(i, 1);
+      }
+    }
+
+    return scoreGained;
   }
-  ctx.restore();
 
-  ctx.fillStyle = '#64748b';
-  ctx.beginPath();
-  ctx.roundRect(-span / 2 - 25, -30, 50, 32, 4);
-  ctx.roundRect(span / 2 - 25, -30, 50, 32, 4);
-  ctx.fill();
-
-  ctx.fillStyle = PALETTE.BARN_WOOD;
-  ctx.beginPath();
-  ctx.roundRect(-span / 2 - 18, -height, 36, height - 20, 6);
-  ctx.roundRect(span / 2 - 18, -height, 36, height - 20, 6);
-  ctx.fill();
-  ctx.strokeStyle = '#291002';
-  ctx.lineWidth = 4;
-  ctx.stroke();
-
-  ctx.fillStyle = '#78350f';
-  ctx.beginPath();
-  ctx.roundRect(-span / 2 - 30, -height - 24, span + 60, 48, 8);
-  ctx.fill();
-  ctx.stroke();
-
-  [-span / 2, span / 2].forEach((px) => {
-    ctx.fillStyle = '#ea580c';
-    ctx.beginPath();
-    ctx.arc(px, -height + 40, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f59e0b';
-    ctx.beginPath();
-    ctx.arc(px, -height + 40, 14, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  const flagCount = 11;
-  const flagColors = ['#dc2626', '#f59e0b', '#16a34a', '#0284c7'];
-  for (let f = 0; f < flagCount; f++) {
-    const fx = -span / 2 + (f + 0.5) * (span / flagCount);
-    ctx.fillStyle = flagColors[f % flagColors.length];
-    ctx.beginPath();
-    ctx.moveTo(fx - 14, -height + 24);
-    ctx.lineTo(fx + 14, -height + 24);
-    ctx.lineTo(fx, -height + 54);
-    ctx.closePath();
-    ctx.fill();
+  rectsIntersect(r1, r2) {
+    return (
+      r1.x < r2.x + r2.width &&
+      r1.x + r1.width > r2.x &&
+      r1.y < r2.y + r2.height &&
+      r1.y + r1.height > r2.y
+    );
   }
 
-  ctx.fillStyle = '#fef08a';
-  ctx.font = '900 17px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = '#000000';
-  ctx.shadowBlur = 4;
-  ctx.fillText('WILD TURKEY SANCTUARY & FREEDOM HAVEN', 0, -height);
-  ctx.shadowBlur = 0;
+  draw(ctx) {
+    ctx.save();
 
-  ctx.restore();
-}
+    // Render particles
+    for (const p of this.particles) {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life * 2);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
 
-export function drawTrackAndEnvironment(ctx, scrollOffset, distance) {
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-  skyGrad.addColorStop(0, PALETTE.BG_TOP);
-  skyGrad.addColorStop(0.5, '#431407');
-  skyGrad.addColorStop(0.85, '#ea580c');
-  skyGrad.addColorStop(1, '#fde047');
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, CANVAS_WIDTH, HORIZON_Y);
+    // Render hazards
+    for (const h of this.hazards) {
+      if (h.type === 'oven') {
+        // Industrial baking oven
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(h.x, h.y, h.width, h.height);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(h.x, h.y, h.width, h.height);
 
-  ctx.fillStyle = '#1e1b4b';
-  ctx.beginPath();
-  ctx.moveTo(0, HORIZON_Y);
-  ctx.lineTo(120, HORIZON_Y - 70);
-  ctx.lineTo(340, HORIZON_Y - 30);
-  ctx.lineTo(580, HORIZON_Y - 95);
-  ctx.lineTo(840, HORIZON_Y - 45);
-  ctx.lineTo(1080, HORIZON_Y - 80);
-  ctx.lineTo(CANVAS_WIDTH, HORIZON_Y - 20);
-  ctx.lineTo(CANVAS_WIDTH, HORIZON_Y);
-  ctx.closePath();
-  ctx.fill();
+        // Open door interior glowing with 500°F heat
+        const fireGrad = ctx.createLinearGradient(h.x, h.y + 15, h.x, h.y + h.height);
+        fireGrad.addColorStop(0, '#fef08a');
+        fireGrad.addColorStop(0.4, '#f97316');
+        fireGrad.addColorStop(1, '#dc2626');
 
-  ctx.fillStyle = '#78350f';
-  ctx.beginPath();
-  ctx.moveTo(0, HORIZON_Y);
-  ctx.quadraticCurveTo(300, HORIZON_Y - 35, 640, HORIZON_Y);
-  ctx.quadraticCurveTo(960, HORIZON_Y - 25, CANVAS_WIDTH, HORIZON_Y);
-  ctx.fill();
+        ctx.fillStyle = fireGrad;
+        ctx.fillRect(h.x + 8, h.y + 16, h.width - 16, h.height - 24);
 
-  ctx.save();
-  ctx.translate(140, HORIZON_Y - 50);
-  ctx.fillStyle = '#b91c1c';
-  ctx.beginPath();
-  ctx.rect(0, 10, 60, 40);
-  ctx.fill();
-  ctx.fillStyle = '#450a0a';
-  ctx.beginPath();
-  ctx.moveTo(-6, 10);
-  ctx.lineTo(30, -10);
-  ctx.lineTo(66, 10);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(18, 25, 24, 25);
-  ctx.beginPath();
-  ctx.moveTo(18, 25); ctx.lineTo(42, 50);
-  ctx.moveTo(42, 25); ctx.lineTo(18, 50);
-  ctx.stroke();
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillRect(68, -4, 18, 54);
-  ctx.beginPath();
-  ctx.arc(77, -4, 9, Math.PI, 0);
-  ctx.fill();
-  ctx.restore();
+        // Heating element coils
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(h.x + 12, h.y + 26);
+        ctx.lineTo(h.x + h.width - 12, h.y + 26);
+        ctx.moveTo(h.x + 12, h.y + 38);
+        ctx.lineTo(h.x + h.width - 12, h.y + 38);
+        ctx.stroke();
 
-  const groundGrad = ctx.createLinearGradient(0, HORIZON_Y, 0, CANVAS_HEIGHT);
-  groundGrad.addColorStop(0, '#713f12');
-  groundGrad.addColorStop(1, '#1c1917');
-  ctx.fillStyle = groundGrad;
-  ctx.fillRect(0, HORIZON_Y, CANVAS_WIDTH, CANVAS_HEIGHT - HORIZON_Y);
+        // 500°F Warning decal on top
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('500°F ROAST', h.x + h.width / 2, h.y + 11);
 
-  const trackTopLeft = 480;
-  const trackTopRight = 800;
-  const trackBottomLeft = 140;
-  const trackBottomRight = 1140;
+      } else if (h.type === 'knife') {
+        // Shadow warning decal on ground
+        const groundY = CONFIG.canvas.groundY;
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(h.x + h.width / 2, groundY - 4, 18, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-  ctx.fillStyle = '#1e293b';
-  ctx.beginPath();
-  ctx.moveTo(trackTopLeft, HORIZON_Y);
-  ctx.lineTo(trackTopRight, HORIZON_Y);
-  ctx.lineTo(trackBottomRight, TRACK_BOTTOM_Y);
-  ctx.lineTo(trackBottomLeft, TRACK_BOTTOM_Y);
-  ctx.closePath();
-  ctx.fill();
+        // Warning ray line
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(h.x + h.width / 2, h.y + h.height);
+        ctx.lineTo(h.x + h.width / 2, groundY);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-  ctx.strokeStyle = '#d97706';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(trackTopLeft, HORIZON_Y);
-  ctx.lineTo(trackBottomLeft, TRACK_BOTTOM_Y);
-  ctx.moveTo(trackTopRight, HORIZON_Y);
-  ctx.lineTo(trackBottomRight, TRACK_BOTTOM_Y);
-  ctx.stroke();
+        // Giant carving knife blade
+        ctx.save();
+        ctx.translate(h.x, h.y);
 
-  ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([24, 18]);
-  ctx.lineDashOffset = -scrollOffset % 42;
+        // Blade metallic gradient
+        const knifeGrad = ctx.createLinearGradient(0, 0, h.width, 0);
+        knifeGrad.addColorStop(0, '#94a3b8');
+        knifeGrad.addColorStop(0.5, '#f8fafc');
+        knifeGrad.addColorStop(1, '#64748b');
 
-  const d1Top = trackTopLeft + (trackTopRight - trackTopLeft) * (1 / 3);
-  const d1Bottom = trackBottomLeft + (trackBottomRight - trackBottomLeft) * (1 / 3);
-  ctx.beginPath();
-  ctx.moveTo(d1Top, HORIZON_Y);
-  ctx.lineTo(d1Bottom, TRACK_BOTTOM_Y);
-  ctx.stroke();
+        ctx.fillStyle = knifeGrad;
+        ctx.beginPath();
+        ctx.moveTo(4, 30);
+        ctx.lineTo(24, 30);
+        ctx.lineTo(26, h.height - 15);
+        ctx.lineTo(14, h.height);
+        ctx.lineTo(4, h.height - 20);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
-  const d2Top = trackTopLeft + (trackTopRight - trackTopLeft) * (2 / 3);
-  const d2Bottom = trackBottomLeft + (trackBottomRight - trackBottomLeft) * (2 / 3);
-  ctx.beginPath();
-  ctx.moveTo(d2Top, HORIZON_Y);
-  ctx.lineTo(d2Bottom, TRACK_BOTTOM_Y);
-  ctx.stroke();
+        // Wooden Knife Handle
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(8, 0, 14, 30);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(15, 8, 2, 0, Math.PI * 2);
+        ctx.arc(15, 18, 2, 0, Math.PI * 2);
+        ctx.fill();
 
-  ctx.setLineDash([]);
+        ctx.restore();
 
-  const postCount = 7;
-  for (let p = 0; p < postCount; p++) {
-    const postProgress = ((scrollOffset * 0.005 + p / postCount) % 1);
-    const postY = HORIZON_Y + postProgress * (TRACK_BOTTOM_Y - HORIZON_Y);
-    const postScale = 0.2 + postProgress * 0.9;
-    const postH = 40 * postScale;
+      } else if (h.type === 'pot') {
+        // Boiling pot of cranberry broth
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(h.x + 4, h.y + 12, h.width - 8, h.height - 12);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(h.x + 4, h.y + 12, h.width - 8, h.height - 12);
 
-    const leftX = trackTopLeft + (trackBottomLeft - trackTopLeft) * postProgress - 25 * postScale;
-    ctx.fillStyle = PALETTE.BARN_WOOD;
-    ctx.fillRect(leftX, postY - postH, 8 * postScale, postH);
+        // Handles
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(h.x + 2, h.y + 20, 4, 0, Math.PI * 2);
+        ctx.arc(h.x + h.width - 2, h.y + 20, 4, 0, Math.PI * 2);
+        ctx.stroke();
 
-    const rightX = trackTopRight + (trackBottomRight - trackTopRight) * postProgress + 20 * postScale;
-    ctx.fillRect(rightX, postY - postH, 8 * postScale, postH);
+        // Cranberry sauce boiling top
+        ctx.fillStyle = '#991b1b';
+        ctx.beginPath();
+        ctx.ellipse(h.x + h.width / 2, h.y + 14, (h.width - 10) / 2, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Broth bubbles
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(h.x + 18, h.y + 12, 3, 0, Math.PI * 2);
+        ctx.arc(h.x + 32, h.y + 13, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spilled sauce slick on floor
+        ctx.fillStyle = 'rgba(153, 27, 27, 0.7)';
+        ctx.beginPath();
+        ctx.ellipse(h.x + h.width + 12, CONFIG.canvas.groundY - 2, 22, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Render pickups
+    for (const p of this.pickups) {
+      if (p.type === 'corn') {
+        // Golden Thanksgiving corn
+        ctx.save();
+        ctx.translate(p.x + 13, p.y + 13);
+        ctx.rotate(0.2);
+
+        // Corn ear
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Corn kernels grid pattern
+        ctx.fillStyle = '#fde047';
+        for (let row = -10; row <= 10; row += 5) {
+          for (let col = -5; col <= 5; col += 5) {
+            ctx.beginPath();
+            ctx.arc(col, row, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Green husk
+        ctx.fillStyle = '#65a30d';
+        ctx.beginPath();
+        ctx.moveTo(-8, 12);
+        ctx.quadraticCurveTo(-14, 2, -7, -4);
+        ctx.lineTo(-4, 14);
+        ctx.fill();
+
+        ctx.restore();
+
+      } else if (p.type === 'shield') {
+        // Golden turkey feather shield pickup
+        ctx.save();
+        ctx.translate(p.x + 13, p.y + 13);
+        
+        // Aura glow
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Golden feather
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 6, 15, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
   }
 }

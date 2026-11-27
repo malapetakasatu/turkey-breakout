@@ -1,321 +1,293 @@
-import { CANVAS_WIDTH, CANVAS_HEIGHT, ESCAPE_DISTANCE, PALETTE } from './config.js';
-
-export class GameHUD {
+export class HUD {
   constructor() {
-    this.highScore = 0;
+    this.blinkTimer = 0;
   }
 
-  draw(state, world, ctx) {
-    if (state === 'title') {
-      this.drawTitleScreen(ctx);
-    } else if (state === 'playing') {
-      this.drawInGameHUD(ctx, world);
-    } else if (state === 'victory') {
-      this.drawVictoryScreen(ctx, world.stats || world);
-    } else if (state === 'gameover') {
-      this.drawGameOverScreen(ctx, world.stats || world);
-    }
+  update(dt) {
+    this.blinkTimer += dt * 3.5;
   }
 
-  drawInGameHUD(ctx, world) {
+  drawStartScreen(ctx, width, height) {
     ctx.save();
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, 70);
-    ctx.strokeStyle = '#334155';
+    // Dark semi-transparent autumn overlay
+    ctx.fillStyle = 'rgba(15, 8, 5, 0.82)';
+    ctx.fillRect(0, 0, width, height);
+
+    // Decorative golden border frame
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(60, 50, width - 120, height - 100);
+    ctx.strokeStyle = '#92400e';
     ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, CANVAS_WIDTH, 70);
+    ctx.strokeRect(68, 58, width - 136, height - 116);
 
-    const barX = 260;
-    const barY = 22;
-    const barW = 560;
-    const barH = 24;
-    const progress = Math.min(Math.max(world.distance / ESCAPE_DISTANCE, 0), 1);
-
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, barH, 12);
-    ctx.fill();
-    ctx.strokeStyle = '#475569';
-    ctx.stroke();
-
-    const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-    fillGrad.addColorStop(0, '#f59e0b');
-    fillGrad.addColorStop(1, '#22c55e');
-    ctx.fillStyle = fillGrad;
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW * progress, barH, 12);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px system-ui, sans-serif';
+    // Title banner
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = 'bold 52px "Arial Black", Gadget, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`SANCTUARY ESCAPE: ${Math.floor(world.distance)}m / ${ESCAPE_DISTANCE}m`, barX + barW / 2, barY + barH / 2);
+    ctx.shadowColor = '#000000';
+    ctx.shadowBlur = 12;
+    ctx.fillText('GOBBLE ESCAPE', width / 2, 160);
 
-    const pinX = barX + barW * progress;
+    ctx.font = 'bold 26px "Georgia", serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('The Great Thanksgiving Kitchen Breakout', width / 2, 215);
+
+    // Subtitle description
+    ctx.font = '18px "Segoe UI", sans-serif';
     ctx.fillStyle = '#fde68a';
-    ctx.beginPath();
-    ctx.arc(pinX, barY + barH / 2, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#78350f';
+    ctx.fillText('Flee Farmer Bob! Dodge the 500°F Roaster & Carving Knives to Win Freedom!', width / 2, 275);
+
+    // Controls display box
+    const boxW = 760;
+    const boxH = 140;
+    const boxX = width / 2 - boxW / 2;
+    const boxY = 325;
+
+    ctx.fillStyle = 'rgba(30, 20, 15, 0.85)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = '#b45309';
     ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
 
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(barX + barW + 8, barY + 2, 20, 20);
+    ctx.font = 'bold 18px "Courier New", monospace';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('FLIGHT CONTROLS', width / 2, boxY + 30);
+
+    ctx.font = '16px "Courier New", monospace';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('[SPACE / UP]    Jump & Hold in Midair to WING FLUTTER GLIDE', width / 2, boxY + 62);
+    ctx.fillText('[SHIFT / D]     Feather Dash Burst (Consumes Stamina)', width / 2, boxY + 90);
+    ctx.fillText('[A / D / ARROW] Run Forward / Backward', width / 2, boxY + 118);
+
+    // Blinking prompt
+    const blink = Math.sin(this.blinkTimer) > 0;
+    if (blink) {
+      ctx.font = 'bold 24px "Arial Black", sans-serif';
+      ctx.fillStyle = '#22c55e';
+      ctx.fillText('PRESS SPACE OR CLICK TO BREAK OUT!', width / 2, 530);
+    }
+
+    ctx.restore();
+  }
+
+  drawGameHUD(ctx, turkey, farmer, score, distance, stage) {
+    ctx.save();
+
+    // Top HUD Bar background
+    ctx.fillStyle = 'rgba(15, 10, 8, 0.85)';
+    ctx.fillRect(20, 70, 1240, 52);
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(20, 70, 1240, 52);
+
+    // Stage Name Badge
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.textAlign = 'left';
+    ctx.fillText(`STAGE: ${stage.name.toUpperCase()}`, 40, 102);
+
+    // Distance Traveled
+    ctx.font = '16px "Courier New", monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px system-ui';
-    ctx.fillText('HAVEN', barX + barW + 18, barY + 34);
+    ctx.fillText(`DIST: ${Math.floor(distance)}M / 4500M`, 380, 102);
 
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText('SCORE', 30, 26);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 24px system-ui';
-    ctx.fillText(`${world.score}`, 30, 52);
+    // Golden Corn Score
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`SCORE: ${score}`, 660, 102);
 
-    ctx.fillStyle = PALETTE.CORN_GOLD;
-    ctx.font = 'bold 16px system-ui';
-    ctx.fillText(`CORN: ${world.cornCount}`, 145, 50);
-
+    // Lives Display (Drumsticks / Feathers)
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText('SPEED', CANVAS_WIDTH - 30, 26);
-    ctx.fillStyle = world.player.isTurbo ? '#f59e0b' : '#38bdf8';
-    ctx.font = '900 24px system-ui';
-    ctx.fillText(`${Math.round(world.currentSpeed)} MPH`, CANVAS_WIDTH - 30, 52);
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(0, CANVAS_HEIGHT - 64, CANVAS_WIDTH, 64);
-    ctx.strokeStyle = '#334155';
-    ctx.strokeRect(0, CANVAS_HEIGHT - 64, CANVAS_WIDTH, 64);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText('FEATHER LIVES', 30, CANVAS_HEIGHT - 44);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillText('LIVES:', 980, 102);
 
     for (let i = 0; i < 3; i++) {
-      const active = i < world.player.lives;
-      ctx.fillStyle = active ? '#f59e0b' : '#475569';
-      ctx.beginPath();
-      ctx.ellipse(40 + i * 32, CANVAS_HEIGHT - 22, 11, 6, -0.4, 0, Math.PI * 2);
-      ctx.fill();
-      if (active) {
-        ctx.strokeStyle = '#fde68a';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
+      const iconX = 1000 + i * 28;
+      const iconY = 100;
+      if (i < turkey.lives) {
+        // Red heart / drumstick icon
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(iconX, iconY - 5, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(iconX, iconY - 7, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(iconX, iconY - 5, 8, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    const turboBarW = 340;
-    const turboBarH = 18;
-    const turboBarX = CANVAS_WIDTH / 2 - turboBarW / 2;
-    const turboBarY = CANVAS_HEIGHT - 35;
-    const turboRatio = world.player.turboMeter / 100;
+    // Farmer Proximity Alert Gauge
+    const gaugeX = 20;
+    const gaugeY = 130;
+    const gaugeW = 280;
+    const gaugeH = 22;
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 12px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      world.player.isTurbo ? 'TURBO ACTIVE!' : 'TURBO BOOST [HOLD SHIFT]',
-      CANVAS_WIDTH / 2,
-      CANVAS_HEIGHT - 44
-    );
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.8)';
+    ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
 
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.roundRect(turboBarX, turboBarY, turboBarW, turboBarH, 9);
-    ctx.fill();
+    const distPct = Math.min(1.0, Math.max(0, farmer.distanceToTurkey / 400));
+    // Color gradient Green -> Yellow -> Red
+    let barColor = '#22c55e';
+    if (distPct < 0.3) {
+      barColor = (Math.sin(this.blinkTimer * 3) > 0) ? '#dc2626' : '#f87171';
+    } else if (distPct < 0.6) {
+      barColor = '#eab308';
+    }
 
-    const turboGrad = ctx.createLinearGradient(turboBarX, 0, turboBarX + turboBarW, 0);
-    turboGrad.addColorStop(0, '#f97316');
-    turboGrad.addColorStop(1, '#ef4444');
-    ctx.fillStyle = turboGrad;
-    ctx.beginPath();
-    ctx.roundRect(turboBarX, turboBarY, turboBarW * turboRatio, turboBarH, 9);
-    ctx.fill();
+    ctx.fillStyle = barColor;
+    ctx.fillRect(gaugeX + 2, gaugeY + 2, distPct * (gaugeW - 4), gaugeH - 4);
 
-    const distBehind = Math.round(world.farmer.distanceBehind);
-    const isCritical = distBehind <= 16;
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = isCritical ? '#ef4444' : '#94a3b8';
-    ctx.font = 'bold 12px system-ui';
-    ctx.fillText(isCritical ? 'ALERT: BOB IN RANGE!' : 'THREAT RADAR', CANVAS_WIDTH - 30, CANVAS_HEIGHT - 44);
-
-    ctx.fillStyle = isCritical ? '#dc2626' : '#22c55e';
-    ctx.font = '900 22px system-ui';
-    ctx.fillText(`FARMER BOB: ${distBehind}m`, CANVAS_WIDTH - 30, CANVAS_HEIGHT - 18);
-
-    ctx.restore();
-  }
-
-  drawTitleScreen(ctx) {
-    ctx.save();
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-    ctx.shadowBlur = 16;
-
-    ctx.fillStyle = '#f59e0b';
-    ctx.font = '900 56px system-ui, sans-serif';
-    ctx.fillText('GOBBLE ESCAPE', CANVAS_WIDTH / 2, 170);
-
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'bold 24px system-ui, sans-serif';
-    ctx.fillText('The Great Thanksgiving Kitchen Breakout', CANVAS_WIDTH / 2, 218);
-    ctx.shadowBlur = 0;
-
-    const boxW = 820;
-    const boxH = 140;
-    const boxX = CANVAS_WIDTH / 2 - boxW / 2;
-    const boxY = 260;
-
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, 12);
-    ctx.fill();
-    ctx.strokeStyle = '#f59e0b';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '16px system-ui, sans-serif';
-    ctx.fillText(
-      'Thanksgiving is here, and Farmer Bob has preheated his roaster oven to 450°F!',
-      CANVAS_WIDTH / 2,
-      295
-    );
-    ctx.fillText(
-      'Help Barnaby the Turkey dodge deadly ovens, jump over pumpkins, collect golden corn,',
-      CANVAS_WIDTH / 2,
-      325
-    );
-    ctx.fillText(
-      'and sprint 1000 meters to freedom at the Wild Turkey Sanctuary!',
-      CANVAS_WIDTH / 2,
-      355
-    );
-
-    const ctlY = 440;
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 20px system-ui';
-    ctx.fillText('HOW TO PLAY', CANVAS_WIDTH / 2, ctlY);
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '16px system-ui';
-    ctx.fillText('[A] / [D] or [LEFT] / [RIGHT] : Change Lanes', CANVAS_WIDTH / 2, ctlY + 36);
-    ctx.fillText('[SPACE] or [W] / [UP] : Jump Hazards', CANVAS_WIDTH / 2, ctlY + 66);
-    ctx.fillText('[SHIFT] : Turbo Sprint Boost', CANVAS_WIDTH / 2, ctlY + 96);
-
-    const btnY = 590;
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.roundRect(CANVAS_WIDTH / 2 - 200, btnY, 400, 54, 27);
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 20px system-ui';
-    ctx.fillText('PRESS SPACE OR CLICK TO ESCAPE', CANVAS_WIDTH / 2, btnY + 34);
-
-    ctx.restore();
-  }
-
-  drawVictoryScreen(ctx, stats) {
-    ctx.save();
-
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#f59e0b';
-    ctx.shadowBlur = 24;
-
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '900 58px system-ui, sans-serif';
-    ctx.fillText('FREEDOM ACHIEVED!', CANVAS_WIDTH / 2, 170);
-
-    ctx.fillStyle = '#22c55e';
-    ctx.font = 'bold 26px system-ui';
-    ctx.fillText('Barnaby Has Safely Reached The Wild Turkey Sanctuary!', CANVAS_WIDTH / 2, 222);
-    ctx.shadowBlur = 0;
-
-    const boxW = 540;
-    const boxH = 220;
-    const boxX = CANVAS_WIDTH / 2 - boxW / 2;
-    const boxY = 270;
-
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, 12);
-    ctx.fill();
-    ctx.strokeStyle = '#22c55e';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.font = 'bold 18px system-ui';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('FINAL SCORE:', boxX + 60, boxY + 50);
-    ctx.fillText('GOLDEN CORN COLLECTED:', boxX + 60, boxY + 90);
-    ctx.fillText('FEATHER LIVES REMAINING:', boxX + 60, boxY + 130);
-    ctx.fillText('FARMER BOB LEFT BEHIND:', boxX + 60, boxY + 170);
+    ctx.fillStyle = '#ffffff';
+    const alertLabel = distPct < 0.3 ? 'DANGER: NET SWING!' : 'FARMER PURSUIT DIST';
+    ctx.fillText(`${alertLabel} (${Math.round(farmer.distanceToTurkey)}px)`, gaugeX + 8, gaugeY + 16);
 
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '900 22px system-ui';
-    ctx.fillText(`${stats.score}`, boxX + boxW - 60, boxY + 50);
-    ctx.fillText(`${stats.corn || stats.cornCount || 0}`, boxX + boxW - 60, boxY + 90);
-    ctx.fillText(`${stats.lives || 3} / 3`, boxX + boxW - 60, boxY + 130);
-    ctx.fillText(`${stats.bobDistance || 85}m behind!`, boxX + boxW - 60, boxY + 170);
+    // Stamina Bar
+    const stamX = 20;
+    const stamY = 158;
+    const stamW = 280;
+    const stamH = 14;
 
-    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.8)';
+    ctx.fillRect(stamX, stamY, stamW, stamH);
+    ctx.strokeStyle = '#1e3a8a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(stamX, stamY, stamW, stamH);
+
     ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 22px system-ui';
-    ctx.fillText('PRESS SPACE OR ENTER TO CELEBRATE AGAIN', CANVAS_WIDTH / 2, 550);
+    ctx.fillRect(stamX + 1, stamY + 1, (turkey.stamina / 100) * (stamW - 2), stamH - 2);
+
+    ctx.font = 'bold 10px monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`FEATHER DASH ENERGY: ${Math.round(turkey.stamina)}%`, stamX + 6, stamY + 11);
 
     ctx.restore();
   }
 
-  drawGameOverScreen(ctx, stats) {
+  drawGameOver(ctx, width, height, finalScore, finalDist, cause) {
     ctx.save();
 
-    ctx.fillStyle = 'rgba(30, 10, 10, 0.88)';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    // Dark smoke overlay
+    ctx.fillStyle = 'rgba(20, 5, 5, 0.9)';
+    ctx.fillRect(0, 0, width, height);
 
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#dc2626';
-    ctx.shadowBlur = 20;
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(100, 80, width - 200, height - 160);
 
+    ctx.font = 'bold 58px "Arial Black", Gadget, sans-serif';
     ctx.fillStyle = '#ef4444';
-    ctx.font = '900 52px system-ui';
-    ctx.fillText('CAPTURED FOR THANKSGIVING!', CANVAS_WIDTH / 2, 190);
-    ctx.shadowBlur = 0;
+    ctx.textAlign = 'center';
+    ctx.fillText('ROASTED!', width / 2, 170);
 
+    ctx.font = 'bold 24px "Georgia", serif';
     ctx.fillStyle = '#fca5a5';
-    ctx.font = 'bold 22px system-ui';
-    ctx.fillText(`Farmer Bob caught Barnaby at ${Math.floor(stats.distance || 0)}m...`, CANVAS_WIDTH / 2, 246);
+    ctx.fillText('CAUGHT FOR THANKSGIVING DINNER!', width / 2, 220);
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '18px system-ui';
-    ctx.fillText(`Score: ${stats.score || 0}  |  Corn: ${stats.corn || stats.cornCount || 0}`, CANVAS_WIDTH / 2, 320);
+    // Humorous cause of death
+    ctx.font = 'italic 18px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#fecaca';
+    const reason = cause || 'Served with mashed potatoes and cranberry sauce at 500°F';
+    ctx.fillText(reason, width / 2, 280);
 
-    const btnY = 460;
-    ctx.fillStyle = '#ea580c';
-    ctx.beginPath();
-    ctx.roundRect(CANVAS_WIDTH / 2 - 180, btnY, 360, 54, 27);
-    ctx.fill();
+    // Stats card
+    const cardW = 500;
+    const cardH = 150;
+    const cardX = width / 2 - cardW / 2;
+    const cardY = 320;
 
+    ctx.fillStyle = 'rgba(40, 10, 10, 0.7)';
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeStyle = '#b91c1c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    ctx.font = '18px "Courier New", monospace';
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 20px system-ui';
-    ctx.fillText('PRESS SPACE TO TRY AGAIN', CANVAS_WIDTH / 2, btnY + 34);
+    ctx.fillText(`FINAL ESCAPE DISTANCE : ${Math.floor(finalDist)} METERS`, cardX + 30, cardY + 45);
+    ctx.fillText(`GOLDEN CORN COLLECTED: ${finalScore} PTS`, cardX + 30, cardY + 80);
+
+    const rank = finalDist > 3000 ? 'GRADE: A (Masterful Dodger)' : (finalDist > 1500 ? 'GRADE: B (Seasoned Flyer)' : 'GRADE: C (Crispy Oven Bait)');
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(rank, cardX + 30, cardY + 115);
+
+    // Restart prompt
+    if (Math.sin(this.blinkTimer) > 0) {
+      ctx.font = 'bold 22px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillText('PRESS [R] OR CLICK TO TRY ANOTHER BREAKOUT', width / 2, 530);
+    }
+
+    ctx.restore();
+  }
+
+  drawVictory(ctx, width, height, finalScore, finalDist) {
+    ctx.save();
+
+    // Golden celebratory overlay
+    ctx.fillStyle = 'rgba(20, 25, 10, 0.88)';
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(100, 70, width - 200, height - 140);
+
+    ctx.font = 'bold 54px "Arial Black", Gadget, sans-serif';
+    ctx.fillStyle = '#4ade80';
+    ctx.textAlign = 'center';
+    ctx.fillText('THANKSGIVING MIRACLE!', width / 2, 160);
+
+    ctx.font = 'bold 30px "Georgia", serif';
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('YOU ARE FREE!', width / 2, 215);
+
+    ctx.font = '20px "Segoe UI", sans-serif';
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillText('Farmer Bob gave up and ordered pizza instead!', width / 2, 270);
+
+    // Champion card
+    const cardW = 560;
+    const cardH = 160;
+    const cardX = width / 2 - cardW / 2;
+    const cardY = 310;
+
+    ctx.fillStyle = 'rgba(20, 60, 20, 0.7)';
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeStyle = '#15803d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    ctx.font = 'bold 20px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#facc15';
+    ctx.fillText('AWARD: TOP GOBBLER CHAMPION', width / 2, cardY + 45);
+
+    ctx.font = '18px "Courier New", monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`FULL DISTANCE CLEARED: ${Math.floor(finalDist)} METERS`, width / 2, cardY + 85);
+    ctx.fillText(`TOTAL SCORE: ${finalScore} PTS`, width / 2, cardY + 120);
+
+    // Restart prompt
+    if (Math.sin(this.blinkTimer) > 0) {
+      ctx.font = 'bold 22px "Arial Black", sans-serif';
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillText('PRESS [R] OR CLICK TO CELEBRATE AGAIN', width / 2, 535);
+    }
 
     ctx.restore();
   }

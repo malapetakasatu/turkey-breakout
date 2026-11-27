@@ -1,316 +1,270 @@
-import {
-  CANVAS_WIDTH,
-  CANVAS_HEIGHT,
-  LANES,
-  HORIZON_Y,
-  TRACK_BOTTOM_Y,
-  ESCAPE_DISTANCE,
-  SPEED,
-  JUMP,
-} from './config.js';
-import { drawTurkey } from './turkey.js';
-import { drawFarmer } from './farmer.js';
-import {
-  drawOven,
-  drawCarvingBlock,
-  drawPumpkin,
-  drawCorn,
-  drawSanctuaryGate,
-  drawTrackAndEnvironment,
-} from './hazards.js';
-import { audio } from './audio.js';
+import { CONFIG } from './config.js';
 
-export class GameWorld {
+export class World {
   constructor() {
-    this.reset();
-  }
-
-  reset() {
-    this.state = 'title';
-    this.distance = 0;
-    this.scrollOffset = 0;
-    this.score = 0;
-    this.cornCount = 0;
-    this.animPhase = 0;
-    this.currentSpeed = SPEED.NORMAL;
-
-    this.player = {
-      lane: 1,
-      targetLane: 1,
-      x: LANES[1],
-      y: TRACK_BOTTOM_Y - 40,
-      jumpY: 0,
-      jumpVy: 0,
-      isJumping: false,
-      lives: 3,
-      turboMeter: 50,
-      isTurbo: false,
-      invulnerableTimer: 0,
-    };
-
-    this.farmer = {
-      distanceBehind: 28,
-      lane: 1,
-      dialogue: 'GET BACK HERE, TURKEY!',
-      speechTimer: 2.5,
-    };
-
-    this.obstacles = [];
-    this.collectibles = [];
-    this.generateTrack();
-  }
-
-  generateTrack(seed = 42) {
-    this.obstacles = [];
-    this.collectibles = [];
-
-    let currentDist = 50;
-    let s = seed;
-    const random = () => {
-      s = (s * 9301 + 49297) % 233280;
-      return s / 233280;
-    };
-
-    const types = ['pumpkin', 'oven', 'block', 'pumpkin'];
-
-    while (currentDist < ESCAPE_DISTANCE - 40) {
-      const type = types[Math.floor(random() * types.length)];
-      const lane = Math.floor(random() * 3);
-
-      this.obstacles.push({
-        id: `obs_${currentDist}`,
-        type,
-        lane,
-        distance: currentDist,
-        hit: false,
+    this.scrollX = 0;
+    this.clouds = [
+      { x: 100, y: 80, speed: 0.15, size: 60 },
+      { x: 450, y: 120, speed: 0.22, size: 90 },
+      { x: 850, y: 65, speed: 0.18, size: 75 },
+      { x: 1150, y: 140, speed: 0.25, size: 85 }
+    ];
+    this.fallingLeaves = [];
+    for (let i = 0; i < 25; i++) {
+      this.fallingLeaves.push({
+        x: Math.random() * CONFIG.canvas.width,
+        y: Math.random() * CONFIG.canvas.groundY,
+        vx: 0.5 + Math.random() * 1.5,
+        vy: 0.8 + Math.random() * 1.2,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 2,
+        color: ['#dc2626', '#d97706', '#b45309', '#f59e0b'][Math.floor(Math.random() * 4)],
+        size: 4 + Math.random() * 5
       });
-
-      if (random() > 0.3) {
-        const cornLane = (lane + 1 + Math.floor(random() * 2)) % 3;
-        this.collectibles.push({
-          id: `corn_${currentDist + 15}`,
-          type: 'corn',
-          lane: cornLane,
-          distance: currentDist + 15,
-          collected: false,
-        });
-      }
-
-      currentDist += 45 + Math.floor(random() * 35);
     }
   }
 
-  update(dt, input) {
-    if (this.state === 'title') {
-      if (input.consumeConfirm()) {
-        audio.init();
-        audio.playGobble();
-        this.state = 'playing';
-      }
-      return;
+  update(worldSpeed, dt) {
+    this.scrollX += worldSpeed * dt * 60;
+
+    // Update distant clouds
+    for (const c of this.clouds) {
+      c.x -= c.speed * dt * 60;
+      if (c.x < -150) c.x = CONFIG.canvas.width + 100;
     }
 
-    if (this.state === 'victory' || this.state === 'gameover') {
-      if (input.consumeConfirm()) {
-        this.reset();
-        this.state = 'playing';
-        audio.playGobble();
-      }
-      return;
+    // Update autumn leaves
+    for (const leaf of this.fallingLeaves) {
+      leaf.x -= (worldSpeed * 0.5 + leaf.vx) * dt * 60;
+      leaf.y += leaf.vy * dt * 60;
+      leaf.rot += leaf.rotSpeed * dt;
+      if (leaf.x < -30) leaf.x = CONFIG.canvas.width + 30;
+      if (leaf.y > CONFIG.canvas.groundY - 10) leaf.y = 20;
     }
+  }
 
-    this.animPhase += dt * 4;
+  draw(ctx, stage) {
+    const w = CONFIG.canvas.width;
+    const h = CONFIG.canvas.height;
+    const groundY = CONFIG.canvas.groundY;
+    const stageIdx = CONFIG.stages.findIndex(s => s.name === stage.name);
 
-    const laneDir = input.consumeLaneChange();
-    if (laneDir !== 0) {
-      const nextLane = Math.min(Math.max(this.player.targetLane + laneDir, 0), 2);
-      if (nextLane !== this.player.targetLane) {
-        this.player.targetLane = nextLane;
-        this.player.lane = nextLane;
-      }
-    }
+    ctx.save();
 
-    const targetX = LANES[this.player.targetLane];
-    this.player.x += (targetX - this.player.x) * Math.min(dt * 15, 1);
-
-    if (input.consumeJump() && !this.player.isJumping) {
-      this.player.isJumping = true;
-      this.player.jumpVy = JUMP.VELOCITY;
-      audio.playJump();
-    }
-
-    if (this.player.isJumping) {
-      this.player.jumpY += this.player.jumpVy;
-      this.player.jumpVy += JUMP.GRAVITY * dt;
-      if (this.player.jumpY >= 0) {
-        this.player.jumpY = 0;
-        this.player.jumpVy = 0;
-        this.player.isJumping = false;
-      }
-    }
-
-    const wantsTurbo = input.isTurboActive();
-    if (wantsTurbo && this.player.turboMeter > 0) {
-      this.player.isTurbo = true;
-      this.player.turboMeter = Math.max(0, this.player.turboMeter - dt * 25);
-      this.currentSpeed = SPEED.TURBO;
-      if (Math.random() < 0.1) audio.playTurbo();
+    // Layer 0: Distant Sky (Warm autumn twilight gradient: sunset orange to deep indigo)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+    if (stageIdx === 0) {
+      // Kitchen interior twilight through high windows
+      skyGrad.addColorStop(0, '#1c1917');
+      skyGrad.addColorStop(0.5, '#451a03');
+      skyGrad.addColorStop(1, '#78350f');
+    } else if (stageIdx === 1) {
+      // Roaster corridor fiery glow
+      skyGrad.addColorStop(0, '#261010');
+      skyGrad.addColorStop(0.5, '#5c1b12');
+      skyGrad.addColorStop(1, '#991b1b');
     } else {
-      this.player.isTurbo = false;
-      this.player.turboMeter = Math.min(100, this.player.turboMeter + dt * 10);
-      this.currentSpeed = SPEED.NORMAL;
+      // Farmyard freedom sunset sky
+      skyGrad.addColorStop(0, '#1e1b4b');
+      skyGrad.addColorStop(0.35, '#581c87');
+      skyGrad.addColorStop(0.7, '#c2410c');
+      skyGrad.addColorStop(1, '#fbbf24');
     }
 
-    const metersAdvanced = this.currentSpeed * dt;
-    this.distance += metersAdvanced;
-    this.scrollOffset += metersAdvanced * 18;
-    this.score += Math.round(metersAdvanced * 2);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, groundY);
 
-    if (this.player.invulnerableTimer > 0) {
-      this.player.invulnerableTimer -= dt;
+    // Crescent Thanksgiving moon
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(w - 180, 110, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = stageIdx === 2 ? '#3b0764' : '#2d1810';
+    ctx.beginPath();
+    ctx.arc(w - 165, 105, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Silhouettes in distant horizon
+    if (stageIdx === 2) {
+      // Outdoor windmill and pine trees silhouette
+      ctx.fillStyle = '#0f172a';
+      // Rustic windmill
+      const wmX = (w * 0.75 - this.scrollX * 0.08) % (w + 400);
+      ctx.fillRect(wmX, groundY - 140, 32, 140);
+      // Windmill blades
+      ctx.beginPath();
+      ctx.arc(wmX + 16, groundY - 140, 48, 0, Math.PI * 2);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Pine trees
+      for (let tx = 0; tx < w + 200; tx += 120) {
+        const treeX = (tx - this.scrollX * 0.12) % (w + 200);
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.moveTo(treeX, groundY);
+        ctx.lineTo(treeX + 25, groundY - 90);
+        ctx.lineTo(treeX + 50, groundY);
+        ctx.fill();
+      }
     }
 
-    if (this.player.isTurbo) {
-      this.farmer.distanceBehind = Math.min(38, this.farmer.distanceBehind + dt * 5);
+    // Layer 1: Midground Architecture (Parallax 0.3x)
+    const midScroll = (this.scrollX * 0.35) % 300;
+    ctx.save();
+    if (stageIdx === 0) {
+      // Kitchen shelves, hanging copper pans, spice jars
+      for (let sx = -midScroll; sx < w + 300; sx += 280) {
+        // Wooden kitchen shelves
+        ctx.fillStyle = '#54301a';
+        ctx.fillRect(sx, 240, 240, 16);
+        ctx.fillRect(sx + 30, 256, 12, 100);
+        ctx.fillRect(sx + 190, 256, 12, 100);
+
+        // Hanging copper pans
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.arc(sx + 70, 300, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx + 70, 256);
+        ctx.lineTo(sx + 70, 280);
+        ctx.stroke();
+
+        // Garlic and spice jars
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(sx + 120, 215, 20, 25);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(sx + 150, 218, 16, 22);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(sx + 172, 222, 14, 18);
+      }
+    } else if (stageIdx === 1) {
+      // Industrial brick bakeries, glowing furnace chimneys, conveyor belts
+      for (let bx = -midScroll; bx < w + 350; bx += 320) {
+        // Brick chimney towers
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(bx, 150, 90, groundY - 150);
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, 150, 90, groundY - 150);
+
+        // Glowing chimney top smoke
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+        ctx.beginPath();
+        ctx.arc(bx + 45, 135, 25, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Conveyor gears
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(bx + 180, 360, 28, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else {
-      this.farmer.distanceBehind = Math.max(8, this.farmer.distanceBehind - dt * 0.8);
+      // Farm fences, autumn red maple trees dropping leaves, hay bales
+      for (let fx = -midScroll; fx < w + 300; fx += 260) {
+        // Red maple tree
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(fx + 30, groundY - 180, 24, 180);
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.arc(fx + 42, groundY - 210, 65, 0, Math.PI * 2);
+        ctx.arc(fx + 10, groundY - 190, 45, 0, Math.PI * 2);
+        ctx.arc(fx + 75, groundY - 190, 50, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hay bales
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(fx + 130, groundY - 50, 60, 50);
+        ctx.strokeStyle = '#ca8a04';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(fx + 130, groundY - 50, 60, 50);
+
+        // Wooden farm fence
+        ctx.strokeStyle = '#854d0e';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(fx, groundY - 45);
+        ctx.lineTo(fx + 260, groundY - 45);
+        ctx.moveTo(fx, groundY - 22);
+        ctx.lineTo(fx + 260, groundY - 22);
+        ctx.stroke();
+      }
     }
-    this.farmer.lane = this.player.targetLane;
+    ctx.restore();
 
-    this.farmer.speechTimer -= dt;
-    if (this.farmer.speechTimer <= 0) {
-      const barks = [
-        'GET IN MY ROASTER!',
-        '450 DEGREES WAITING!',
-        'MY GRAVY IS READY!',
-        'STOP RUNNING, TURKEY!',
-        'THANKSGIVING DINNER!',
-      ];
-      this.farmer.dialogue = barks[Math.floor(Math.random() * barks.length)];
-      this.farmer.speechTimer = 3.5 + Math.random() * 2;
+    // Render falling autumn leaves in air
+    for (const leaf of this.fallingLeaves) {
+      ctx.save();
+      ctx.translate(leaf.x, leaf.y);
+      ctx.rotate(leaf.rot);
+      ctx.fillStyle = leaf.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, leaf.size, leaf.size * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
-    for (const obs of this.obstacles) {
-      if (obs.hit) continue;
-      const d = obs.distance - this.distance;
-      if (d > -5 && d < 6 && obs.lane === this.player.targetLane) {
-        if (obs.type === 'pumpkin' && this.player.jumpY < -35) {
-          this.score += 50;
-          obs.hit = true;
-        } else if (this.player.invulnerableTimer <= 0) {
-          obs.hit = true;
-          this.player.lives -= 1;
-          this.player.invulnerableTimer = 1.2;
-          this.farmer.distanceBehind = Math.max(6, this.farmer.distanceBehind - 8);
-          audio.playHit();
+    // Layer 2: Foreground Floor (Ground level and flooring tiles)
+    const floorScroll = (this.scrollX) % 80;
+    const floorH = h - groundY;
 
-          if (this.player.lives <= 0 || this.farmer.distanceBehind <= 6) {
-            this.state = 'gameover';
-            this.stats = {
-              score: this.score,
-              distance: this.distance,
-              corn: this.cornCount,
-            };
-            return;
-          }
+    if (stageIdx === 0) {
+      // Checkered Kitchen Tiles
+      for (let tx = -floorScroll - 80; tx < w + 80; tx += 80) {
+        for (let ty = groundY; ty < h; ty += 40) {
+          const isWhite = (Math.floor(tx / 80) + Math.floor(ty / 40)) % 2 === 0;
+          ctx.fillStyle = isWhite ? '#f8fafc' : '#334155';
+          ctx.fillRect(tx, ty, 80, 40);
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(tx, ty, 80, 40);
         }
       }
-    }
+    } else if (stageIdx === 1) {
+      // Cobblestone / Industrial Steel Grate Floor
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, groundY, w, floorH);
+      for (let cx = -floorScroll - 60; cx < w + 60; cx += 60) {
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx, groundY, 60, floorH);
+        // Orange heat vent glow between grates
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.fillRect(cx + 4, groundY + 8, 52, floorH - 16);
+      }
+    } else {
+      // Farmyard Dirt & Lush Autumn Grass
+      const grassGrad = ctx.createLinearGradient(0, groundY, 0, h);
+      grassGrad.addColorStop(0, '#365314');
+      grassGrad.addColorStop(0.3, '#1e3a12');
+      grassGrad.addColorStop(1, '#29180c');
+      ctx.fillStyle = grassGrad;
+      ctx.fillRect(0, groundY, w, floorH);
 
-    for (const corn of this.collectibles) {
-      if (corn.collected) continue;
-      const d = corn.distance - this.distance;
-      if (d > -6 && d < 6 && corn.lane === this.player.targetLane) {
-        corn.collected = true;
-        this.cornCount += 1;
-        this.score += 100;
-        this.player.turboMeter = Math.min(100, this.player.turboMeter + 20);
-        audio.playCollect();
+      // Grass tufts on top edge
+      ctx.fillStyle = '#65a30d';
+      for (let gx = -floorScroll - 20; gx < w + 20; gx += 20) {
+        ctx.beginPath();
+        ctx.moveTo(gx, groundY);
+        ctx.lineTo(gx + 6, groundY - 9);
+        ctx.lineTo(gx + 12, groundY);
+        ctx.fill();
       }
     }
 
-    if (this.distance >= ESCAPE_DISTANCE) {
-      this.state = 'victory';
-      this.stats = {
-        score: this.score + 2000,
-        distance: ESCAPE_DISTANCE,
-        corn: this.cornCount,
-        lives: this.player.lives,
-        bobDistance: Math.round(this.farmer.distanceBehind + 40),
-      };
-      audio.playVictory();
-    }
-  }
+    // Top border trim on floor
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(w, groundY);
+    ctx.stroke();
 
-  draw(ctx) {
-    drawTrackAndEnvironment(ctx, this.scrollOffset, this.distance);
-
-    const gateDist = ESCAPE_DISTANCE - this.distance;
-    if (gateDist > -20 && gateDist < 200) {
-      const gateProgress = 1 - Math.max(0, gateDist) / 200;
-      const gateY = HORIZON_Y + gateProgress * (TRACK_BOTTOM_Y - HORIZON_Y - 40);
-      const gateScale = 0.35 + gateProgress * 0.75;
-      drawSanctuaryGate(ctx, CANVAS_WIDTH / 2, gateY, gateScale);
-    }
-
-    const renderItems = [];
-
-    for (const obs of this.obstacles) {
-      const d = obs.distance - this.distance;
-      if (d > -10 && d < 240) {
-        renderItems.push({ item: obs, d, isCorn: false });
-      }
-    }
-
-    for (const corn of this.collectibles) {
-      if (corn.collected) continue;
-      const d = corn.distance - this.distance;
-      if (d > -10 && d < 240) {
-        renderItems.push({ item: corn, d, isCorn: true });
-      }
-    }
-
-    renderItems.sort((a, b) => b.d - a.d);
-
-    for (const r of renderItems) {
-      const progress = 1 - Math.max(0, r.d) / 240;
-      const itemY = HORIZON_Y + progress * (TRACK_BOTTOM_Y - HORIZON_Y);
-      const itemScale = 0.25 + progress * 0.85;
-
-      const topX = 520 + r.item.lane * 120;
-      const bottomX = LANES[r.item.lane];
-      const itemX = topX + (bottomX - topX) * progress;
-
-      if (r.isCorn) {
-        drawCorn(ctx, itemX, itemY, itemScale, this.animPhase);
-      } else if (r.item.type === 'oven') {
-        drawOven(ctx, itemX, itemY, itemScale, this.animPhase);
-      } else if (r.item.type === 'block') {
-        drawCarvingBlock(ctx, itemX, itemY, itemScale, this.animPhase);
-      } else if (r.item.type === 'pumpkin') {
-        drawPumpkin(ctx, itemX, itemY, itemScale, this.animPhase);
-      }
-    }
-
-    if (this.state === 'playing' || this.state === 'title') {
-      const bobDistance = this.farmer.distanceBehind;
-      const bobProgress = Math.max(0.65, 0.95 - bobDistance * 0.012);
-      const bobY = HORIZON_Y + bobProgress * (TRACK_BOTTOM_Y - HORIZON_Y);
-      const bobScale = 0.55 + bobProgress * 0.55;
-      const bobX = this.player.x - 40;
-      drawFarmer(ctx, bobX, bobY, bobScale, this.animPhase, this.farmer.dialogue);
-    }
-
-    const turkeyY = this.player.y + this.player.jumpY;
-    const turkeyScale = 1.05;
-    drawTurkey(
-      ctx,
-      this.player.x,
-      turkeyY,
-      turkeyScale,
-      this.animPhase,
-      this.player.isJumping,
-      this.player.isTurbo
-    );
+    ctx.restore();
   }
 }
