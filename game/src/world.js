@@ -26,7 +26,7 @@ export class GameWorld {
   }
 
   reset() {
-    this.state = 'title'; // 'title' | 'playing' | 'victory' | 'gameover'
+    this.state = 'title';
     this.distance = 0;
     this.scrollOffset = 0;
     this.score = 0;
@@ -64,7 +64,6 @@ export class GameWorld {
     this.obstacles = [];
     this.collectibles = [];
 
-    // Deterministic pseudo-random distribution of hazards and corn
     let currentDist = 50;
     let s = seed;
     const random = () => {
@@ -86,7 +85,6 @@ export class GameWorld {
         hit: false,
       });
 
-      // Place corn cobs in alternating lanes
       if (random() > 0.3) {
         const cornLane = (lane + 1 + Math.floor(random() * 2)) % 3;
         this.collectibles.push({
@@ -123,7 +121,6 @@ export class GameWorld {
 
     this.animPhase += dt * 4;
 
-    // Handle Input: Lane Change
     const laneDir = input.consumeLaneChange();
     if (laneDir !== 0) {
       const nextLane = Math.min(Math.max(this.player.targetLane + laneDir, 0), 2);
@@ -133,11 +130,9 @@ export class GameWorld {
       }
     }
 
-    // Smooth lane transition
     const targetX = LANES[this.player.targetLane];
     this.player.x += (targetX - this.player.x) * Math.min(dt * 15, 1);
 
-    // Jump Physics
     if (input.consumeJump() && !this.player.isJumping) {
       this.player.isJumping = true;
       this.player.jumpVy = JUMP.VELOCITY;
@@ -154,7 +149,6 @@ export class GameWorld {
       }
     }
 
-    // Turbo Sprint
     const wantsTurbo = input.isTurboActive();
     if (wantsTurbo && this.player.turboMeter > 0) {
       this.player.isTurbo = true;
@@ -167,18 +161,15 @@ export class GameWorld {
       this.currentSpeed = SPEED.NORMAL;
     }
 
-    // Advance Distance
     const metersAdvanced = this.currentSpeed * dt;
     this.distance += metersAdvanced;
     this.scrollOffset += metersAdvanced * 18;
     this.score += Math.round(metersAdvanced * 2);
 
-    // Invulnerability cooldown
     if (this.player.invulnerableTimer > 0) {
       this.player.invulnerableTimer -= dt;
     }
 
-    // Farmer Bob AI logic
     if (this.player.isTurbo) {
       this.farmer.distanceBehind = Math.min(38, this.farmer.distanceBehind + dt * 5);
     } else {
@@ -186,7 +177,6 @@ export class GameWorld {
     }
     this.farmer.lane = this.player.targetLane;
 
-    // Farmer speech bubbles
     this.farmer.speechTimer -= dt;
     if (this.farmer.speechTimer <= 0) {
       const barks = [
@@ -200,18 +190,14 @@ export class GameWorld {
       this.farmer.speechTimer = 3.5 + Math.random() * 2;
     }
 
-    // Collision Detection with Obstacles
     for (const obs of this.obstacles) {
       if (obs.hit) continue;
       const d = obs.distance - this.distance;
       if (d > -5 && d < 6 && obs.lane === this.player.targetLane) {
-        // Check if jumped over pumpkin
         if (obs.type === 'pumpkin' && this.player.jumpY < -35) {
-          // Successfully leaped over pumpkin!
           this.score += 50;
           obs.hit = true;
         } else if (this.player.invulnerableTimer <= 0) {
-          // Hit hazard!
           obs.hit = true;
           this.player.lives -= 1;
           this.player.invulnerableTimer = 1.2;
@@ -231,7 +217,6 @@ export class GameWorld {
       }
     }
 
-    // Collection of Corn
     for (const corn of this.collectibles) {
       if (corn.collected) continue;
       const d = corn.distance - this.distance;
@@ -244,7 +229,6 @@ export class GameWorld {
       }
     }
 
-    // Victory Condition: Reached 1000m
     if (this.distance >= ESCAPE_DISTANCE) {
       this.state = 'victory';
       this.stats = {
@@ -259,10 +243,8 @@ export class GameWorld {
   }
 
   draw(ctx) {
-    // 1. Draw Environment and 3-Lane Track
     drawTrackAndEnvironment(ctx, this.scrollOffset, this.distance);
 
-    // 2. Draw Sanctuary Gate at 1000m if close enough
     const gateDist = ESCAPE_DISTANCE - this.distance;
     if (gateDist > -20 && gateDist < 200) {
       const gateProgress = 1 - Math.max(0, gateDist) / 200;
@@ -271,7 +253,6 @@ export class GameWorld {
       drawSanctuaryGate(ctx, CANVAS_WIDTH / 2, gateY, gateScale);
     }
 
-    // 3. Depth-sort and draw visible obstacles and collectibles
     const renderItems = [];
 
     for (const obs of this.obstacles) {
@@ -289,7 +270,6 @@ export class GameWorld {
       }
     }
 
-    // Sort far to near (descending distance)
     renderItems.sort((a, b) => b.d - a.d);
 
     for (const r of renderItems) {
@@ -297,7 +277,6 @@ export class GameWorld {
       const itemY = HORIZON_Y + progress * (TRACK_BOTTOM_Y - HORIZON_Y);
       const itemScale = 0.25 + progress * 0.85;
 
-      // Perspective lane interpolation
       const topX = 520 + r.item.lane * 120;
       const bottomX = LANES[r.item.lane];
       const itemX = topX + (bottomX - topX) * progress;
@@ -313,7 +292,6 @@ export class GameWorld {
       }
     }
 
-    // 4. Draw Farmer Bob behind Barnaby
     if (this.state === 'playing' || this.state === 'title') {
       const bobDistance = this.farmer.distanceBehind;
       const bobProgress = Math.max(0.65, 0.95 - bobDistance * 0.012);
@@ -323,7 +301,6 @@ export class GameWorld {
       drawFarmer(ctx, bobX, bobY, bobScale, this.animPhase, this.farmer.dialogue);
     }
 
-    // 5. Draw Player Turkey Barnaby
     const turkeyY = this.player.y + this.player.jumpY;
     const turkeyScale = 1.05;
     drawTurkey(

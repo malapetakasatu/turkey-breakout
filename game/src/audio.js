@@ -10,7 +10,6 @@ class SoundSynth {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioCtx();
       } catch (err) {
-        // Safe fallback in headless/unsupported environments
         this.ctx = null;
       }
     }

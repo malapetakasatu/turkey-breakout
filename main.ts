@@ -1,3 +1,6 @@
+// Gobble Escape: The Great Thanksgiving Kitchen Breakout (Makefun Node 22 stdlib entrypoint)
+// Generates canonical dossier.json packaging pure Canvas 2D game assets and high-res screenshots.
+
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

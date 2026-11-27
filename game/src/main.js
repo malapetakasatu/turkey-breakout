@@ -17,14 +17,12 @@ const urlParams = new URLSearchParams(window.location.search);
 const shotName = urlParams.get('shot');
 
 if (shotName) {
-  // Screenshot staging mode
   stageScreenshot(shotName, world);
   ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   world.draw(ctx);
   hud.draw(world.state, world, ctx);
   window.__shotReady = true;
 } else {
-  // Interactive gameplay loop
   let lastTime = performance.now();
 
   function gameLoop(now) {

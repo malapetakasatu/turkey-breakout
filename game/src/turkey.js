@@ -58,7 +58,6 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
 
-  // Left leg
   const leftLegAngle = isJumping ? 0.3 : legCycle * 0.4;
   ctx.save();
   ctx.translate(-10, 25 + bob);
@@ -70,7 +69,6 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.stroke();
   ctx.restore();
 
-  // Right leg
   const rightLegAngle = isJumping ? -0.2 : -legCycle * 0.4;
   ctx.save();
   ctx.translate(10, 25 + bob);
@@ -96,19 +94,16 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
     ctx.save();
     ctx.rotate(angle);
 
-    // Main tail quill/body
     ctx.fillStyle = PALETTE.TURKEY_TAIL;
     ctx.beginPath();
     ctx.ellipse(32, 0, 30, 8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Dark feather band
     ctx.fillStyle = PALETTE.TURKEY_BODY;
     ctx.beginPath();
     ctx.ellipse(44, 0, 8, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Golden tip
     ctx.fillStyle = PALETTE.TURKEY_TIP;
     ctx.beginPath();
     ctx.ellipse(56, 0, 6, 6, 0, 0, Math.PI * 2);
@@ -122,7 +117,6 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.save();
   ctx.translate(0, bob);
 
-  // Body gradient
   const bodyGrad = ctx.createRadialGradient(-5, 0, 10, 0, 0, 36);
   bodyGrad.addColorStop(0, '#92400e');
   bodyGrad.addColorStop(0.7, PALETTE.TURKEY_BODY);
@@ -133,7 +127,6 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.ellipse(0, 5, 34, 28, 0.1, 0, Math.PI * 2);
   ctx.fill();
 
-  // Layered feather scallops on breast
   ctx.strokeStyle = '#b45309';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -168,12 +161,11 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.closePath();
   ctx.fill();
 
-  // Turkey Head
   ctx.beginPath();
   ctx.arc(36, -35, 12, 0, Math.PI * 2);
   ctx.fill();
 
-  // 8. Red Snood & Wattle (wobbly dangling flesh)
+  // 8. Red Snood & Wattle
   const snoodSwing = Math.sin(animPhase * 3.5) * 4;
   ctx.fillStyle = PALETTE.TURKEY_SNOOD;
   ctx.beginPath();
@@ -184,9 +176,12 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.closePath();
   ctx.fill();
 
-  // Forehead bump of snood
   ctx.beginPath();
   ctx.arc(41, -37, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fca5a5';
+  ctx.beginPath();
+  ctx.arc(40, -38.5, 1.5, 0, Math.PI * 2);
   ctx.fill();
 
   // 9. Yellow Beak
@@ -199,30 +194,25 @@ export function drawTurkey(ctx, x, y, scale = 1, animPhase = 0, isJumping = fals
   ctx.fill();
 
   // 10. Panicked cartoon eyes looking BACK towards Bob
-  // Eye white
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.ellipse(33, -38, 5.5, 6.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dark outline
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // Panicked pupil looking backwards (to the left)
   ctx.fillStyle = '#0f172a';
   ctx.beginPath();
   ctx.arc(30.5, -38, 2.8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Tiny white shine in pupil
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(29.5, -39.5, 1.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Anxious sweat drop when turbo or threat is high
   if (isTurbo) {
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
