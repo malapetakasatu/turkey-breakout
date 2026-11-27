@@ -1,6 +1,6 @@
 [
-  { "name": "1-chase.jpg", "query": "?shot=play&seed=42" },
-  { "name": "2-start.jpg", "query": "?shot=start&seed=42" },
-  { "name": "3-oven.jpg", "query": "?shot=hazard&seed=42" },
-  { "name": "4-freedom.jpg", "query": "?shot=end&seed=42" }
+  { "label": "Kitchen gauntlet chase — Chef Pierre in pursuit, cleavers flying, gravy traps & feather dash HUD", "name": "1-chase.jpg", "query": "?shot=play&seed=42" },
+  { "label": "Title screen — Gobble Escape: The Great Thanksgiving Kitchen Breakout with difficulty & controls", "name": "2-start.jpg", "query": "?shot=start&seed=42" },
+  { "label": "Roasting oven hazard chamber — blazing heat vents, conveyor belts and timer warning", "name": "3-oven.jpg", "query": "?shot=hazard&seed=42" },
+  { "label": "Freedom meadow finale — escaped to the autumn hills, victory score, stats and replay", "name": "4-freedom.jpg", "query": "?shot=end&seed=42" }
 ]
